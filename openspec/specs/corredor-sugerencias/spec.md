@@ -1,0 +1,147 @@
+## Purpose
+Proponerle al corredor a qué lotes darle los cupos de cada día para cubrir cada solicitud antes de que venza, explicando por qué, y dejarlo ajustar el reparto a mano y confirmarlo, con la pantalla de CupoLog.
+
+## Requirements
+
+### Requirement: Fecha comprometible
+Para cada lote y solicitud, la fecha propuesta SHALL ser el primer día dentro de la ventana en que el lote sale hacia el destino de la solicitud con una probabilidad igual o mayor al umbral (80 %), y la entrega esperada (ese día más el atraso histórico redondeado del productor) MUST caer dentro de la ventana.
+
+#### Scenario: Espera a que se seque
+- **WHEN** un lote tiene probabilidad 0,1, 0,3 y 0,85 en los días 1, 2 y 3, y la ventana es del día 1 al 5
+- **THEN** la fecha propuesta es el día 3
+
+#### Scenario: Productor que se atrasa
+- **WHEN** el productor se atrasa 2 días en promedio, el lote sale el día 4 y la solicitud vence el día 5
+- **THEN** ese lote no se propone para esa solicitud
+
+### Requirement: Cupos
+Las reglas y la pantalla SHALL contar en cupos, donde un cupo es un camión de 30 t. Las toneladas MUST mostrarse como dato complementario.
+
+#### Scenario: Solicitud en cupos
+- **WHEN** una solicitud es de 180 t y tiene 60 t confirmadas
+- **THEN** la pantalla muestra 4 cupos por cubrir y "120 tn pendientes"
+
+### Requirement: Prioridad por vencimiento
+Las solicitudes SHALL atenderse en orden de vencimiento, todas juntas, aunque la pantalla muestre una por vez. Una solicitud que no se puede cubrir completa con los lotes disponibles a tiempo MUST quedar en rojo, con el motivo, y sin consumir lotes. Una solicitud se puede cubrir con varios lotes, y un lote se puede repartir entre varias solicitudes, aunque sean de lugares de entrega distintos.
+
+#### Scenario: No llega completa
+- **WHEN** a una solicitud de 6 cupos solo le sirven lotes que suman 4
+- **THEN** queda en rojo con "No llega: se juntan 4 de 6 cupos", y esos lotes quedan disponibles para la siguiente
+
+#### Scenario: Lote repartido
+- **WHEN** un lote de 4 cupos cubre los últimos 2 de una solicitud
+- **THEN** le quedan 2 cupos libres para otras solicitudes
+
+### Requirement: Entrega parcial no cuenta
+Una solicitud SHALL contar como cubierta solo cuando sus asignaciones confirmadas suman todos sus cupos. Este es un supuesto, pendiente de validar con el rubro.
+
+#### Scenario: Parcialmente confirmada
+- **WHEN** una solicitud de 4 cupos tiene 3 confirmados
+- **THEN** no figura como cubierta y el reparto propone el cupo que falta
+
+### Requirement: Criterios de elección de lotes
+Entre los lotes que sirven, el plan SHALL preferir, en este orden: celdas de lluvia distintas de las que ya usa la solicitud, lotes secos si la solicitud vence en el día 3 o antes, días firmes, mayor probabilidad, productores más confiables y días más tempranos. Si un lote tiene más humedad que la base de su grano, MUST mostrarse la merma estimada.
+
+#### Scenario: Repartir el riesgo
+- **WHEN** una solicitud necesita dos lotes y hay candidatos equivalentes en la misma celda y en otra
+- **THEN** el segundo lote elegido es el de la otra celda
+
+#### Scenario: Lotes secos para lo urgente
+- **WHEN** una solicitud vence el día 2 y hay un lote seco y uno con 17 % de humedad que salen los dos el día 1
+- **THEN** se elige el seco
+
+### Requirement: Cupos del día y ranking
+Para cada solicitud y día, la pantalla SHALL mostrar los cupos del día (los confirmados más los que sugiere el plan sin ediciones) y el ranking de los lotes del grano: primero los que reciben cupo ese día, después los que pueden cargar pero no reciben cupo, y al final los que no pueden cargar, con el motivo (camino con barro y cuándo vuelve a salir, atraso, sin mercadería o lejos de un camino). Cada lote MUST mostrar los datos que tenemos: clima del día en su celda, estado del camino, tiempo de viaje, km, % de entregas cumplidas, mercadería libre y humedad.
+
+#### Scenario: Día de tormenta
+- **WHEN** el corredor pasa al día en que el camino del primer lote del ranking tiene barro
+- **THEN** ese lote baja al final con "Camino con barro: sale el {día}" y otro lote recibe su cupo
+
+### Requirement: Semáforo de solicitudes
+Cada solicitud SHALL mostrarse en verde si queda cubierta con días firmes (1 y 2), con alta confianza (90 % o más) y productores sin atraso, o si ya está cubierta por lo confirmado; en amarillo si se cubre, pero con algún día tentativo (3 a 7), menos confianza o un productor que se atrasa; y en rojo si no se puede cubrir completa a tiempo. El color MUST verse en el estado del reparto y en el selector de producto del inicio.
+
+#### Scenario: Demo inicial
+- **WHEN** se abre `/corredor` en modo demo sin nada confirmado
+- **THEN** hay al menos una solicitud de cada color
+
+### Requirement: Explicación de cada sugerencia
+Cada sugerencia SHALL incluir una frase con el motivo principal y la lista de motivos con datos: probabilidad, lluvia que viene y días de secado, espera hasta que se seque, atraso del productor, humedad y merma, zona distinta, distancia y tiempo de viaje. La sugerencia del día MUST explicar con qué lote empieza el reparto y por qué.
+
+#### Scenario: Antes de la lluvia
+- **WHEN** un lote sale el día 1 y el día 2 su celda tiene una mediana de 22 mm y vuelve a salir recién el día 5
+- **THEN** la frase es del tipo "Traé a {productor} hoy: mañana llueve 22 mm y su camino tarda 3 días en secarse"
+
+### Requirement: Plan B
+Cada sugerencia de baja confianza SHALL mostrar un lote de reemplazo del mismo grano que no esté usado en esa solicitud, si existe. El plan B MUST NOT consumir cupos.
+
+#### Scenario: Reemplazo
+- **WHEN** una sugerencia es para el día 4 con 82 % y hay otro lote apto libre
+- **THEN** la fila muestra ese lote como plan B, con su día y su probabilidad
+
+### Requirement: Ajustes a mano
+El corredor SHALL poder sacarle un cupo a un lote un día (−), que queda libre, y dárselo a otro lote que pueda cargar ese día (+), sin pasar los cupos del día. Los días que no editó MUST recalcularse con lo que dejan las ediciones. "Volver a la sugerencia" MUST descartar las ediciones de la solicitud. Las ediciones no son una simulación: se confirman.
+
+#### Scenario: Cupo libre
+- **WHEN** el corredor le saca un cupo a un lote el día 2
+- **THEN** el día 2 muestra un cupo libre, el recuadro se marca en rojo y el + de los lotes que pueden cargar ese día queda habilitado
+
+#### Scenario: Sin cupos libres
+- **WHEN** el día no tiene cupos libres y el corredor toca + en un lote
+- **THEN** no cambia nada y se avisa "No hay cupos libres: quitale uno a otro lote"
+
+#### Scenario: Días siguientes
+- **WHEN** el corredor le da al lote A, el día 1, el cupo que el plan le daba el día 3, y A ya no tiene más mercadería
+- **THEN** el día 3 se llena con otro lote o queda con un cupo libre
+
+### Requirement: Confirmar el reparto
+El corredor SHALL confirmar todo el reparto de una solicitud junto. Si quedan cupos libres, la pantalla MUST avisar antes y pedir "Confirmar igual". El servidor MUST validar que cada lote esté confirmado y sea del mismo grano, que los cupos no superen los libres de cada lote ni lo que falta de la solicitud, y que cada día esté dentro de la ventana y del horizonte, y MUST guardar todas las asignaciones o ninguna, con la probabilidad de ese momento.
+
+#### Scenario: Confirmar
+- **WHEN** el corredor confirma el reparto de una solicitud
+- **THEN** se crea una asignación `planificada` por lote y día, los cupos se descuentan de los lotes para las demás solicitudes y se ve "Plan confirmado" con el cronograma de cada productor
+
+#### Scenario: Cupos de más
+- **WHEN** se intenta confirmar 3 cupos de un lote al que le quedan 2
+- **THEN** la API responde 409 con un error y no se guarda ninguna asignación del reparto
+
+### Requirement: Elegir qué repartir
+La pantalla SHALL empezar en un inicio donde se eligen el lugar de entrega (los 3 puertos), el comprador y el producto, encadenados. En el reparto, los mismos tres selectores MUST estar arriba, y al cambiar cualquiera, el reparto MUST actualizarse sin volver al inicio.
+
+#### Scenario: Cambiar de comprador
+- **WHEN** en el reparto el corredor cambia el comprador
+- **THEN** el reparto pasa a la solicitud de ese comprador, con un producto que tenga en ese lugar, sin volver al inicio y conservando las ediciones de la solicitud anterior
+
+### Requirement: Horizonte firme y tentativo
+La pantalla SHALL mostrar los 7 días del horizonte con los días 1 y 2 como firmes y los días 3 a 7 como tentativos, marcados distinto, y los días fuera de la ventana de la solicitud deshabilitados.
+
+#### Scenario: Ventana corta
+- **WHEN** la solicitud vence el día 3
+- **THEN** los días 4 a 7 aparecen deshabilitados como fuera de la ventana
+
+### Requirement: Vista Semana
+La pantalla SHALL tener una vista Semana con los lotes × los 7 días y los cupos de cada uno, que marque los editados y los que no pueden cargar. Tocar un lote MUST abrir la vista por día con ese lote elegido.
+
+#### Scenario: Ir al día
+- **WHEN** el corredor toca un lote en la vista Semana
+- **THEN** se abre la vista Por día con ese lote elegido y su ruta en el mapa
+
+### Requirement: Mapa de la ruta
+La pantalla SHALL mostrar, en un mapa MapLibre, la ruta del lote elegido a su lugar de entrega el día elegido, tramo por tramo con el estado típico (mediana) de ese día, los pines de carga y de entrega, y la lista de tramos con sus km. La ruta MUST salir del cálculo local y aparecer sin esperar a un servicio externo.
+
+#### Scenario: Por qué no sale
+- **WHEN** el corredor elige un lote con barro el día de la tormenta
+- **THEN** los tramos de tierra con barro de su ruta aparecen en rojo en el mapa y en la lista
+
+### Requirement: Prorrateo deshabilitado
+La barra de herramientas SHALL mostrar el selector "Prorrateo / Por puntaje" con "Por puntaje" elegido y "Prorrateo" siempre deshabilitado.
+
+#### Scenario: Tocar Prorrateo
+- **WHEN** el corredor toca "Prorrateo"
+- **THEN** no cambia nada y se ve que la opción no está disponible
+
+### Requirement: Recorrido guiado
+En modo demo, la pantalla SHALL ofrecer el recorrido guiado del diseño, que se abre solo la primera vez y con el botón "Recorrido". Al empezar, MUST borrar lo confirmado en la demo y volver al inicio. No MUST afectar al modo vivo.
+
+#### Scenario: Primera visita
+- **WHEN** alguien abre `/corredor` en demo por primera vez
+- **THEN** ve la bienvenida del recorrido y, al seguir los pasos, recorre la elección, el reparto, el cambio de día, el mapa, un ajuste a mano y la confirmación
