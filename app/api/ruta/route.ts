@@ -1,9 +1,9 @@
 import { appendFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { ACOPIOS } from "@/data/demo";
+import { pinsParaCalcular } from "@/lib/server/almacen";
 import { caminos, esEscenario, estadosDe } from "@/lib/server/datos";
 import { rutear, type ResultadoRuta } from "@/lib/server/rutear";
-import type { Pin } from "@/lib/tipos";
 
 export const dynamic = "force-dynamic";
 // Con cortes, una ruta tarda de 3 a 6 s en vivo; con muchas vueltas, más.
@@ -41,8 +41,8 @@ export async function POST(request: Request) {
     return invalido();
   }
 
-  // Los pins llegan en el cambio 07.
-  const pins: Pin[] = [];
+  // Si los pins no se pueden leer, se calcula sin ellos.
+  const pins = await pinsParaCalcular();
   let resultado: ResultadoRuta;
   try {
     const [tramos, estados] = await Promise.all([caminos(), estadosDe(escenario, pins)]);

@@ -30,3 +30,18 @@ export const fArs = (pesos: number) => PESOS.format(Math.round(pesos));
 
 /** mm enteros: "59 mm" */
 export const fMm = (mm: number) => `${ENTERO.format(Math.round(mm))} mm`;
+
+const FECHA = new Intl.DateTimeFormat("es-AR", {
+  day: "2-digit",
+  month: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+  timeZone: "America/Argentina/Buenos_Aires",
+});
+
+/** "dd/mm hh:mm" en hora de Argentina. */
+export function fFechaHora(iso: string): string {
+  const partes = Object.fromEntries(FECHA.formatToParts(new Date(iso)).map((p) => [p.type, p.value]));
+  return `${partes.day}/${partes.month} ${partes.hour}:${partes.minute}`;
+}

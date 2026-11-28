@@ -24,3 +24,10 @@ describe("formato es-AR", () => {
     expect(fArs(1250000.4).replace(/\s/g, " ")).toBe("$ 1.250.000");
   });
 });
+
+describe("fFechaHora", () => {
+  it("da dd/mm hh:mm en hora de Argentina", async () => {
+    const { fFechaHora } = await import("@/lib/cliente/formato");
+    expect(fFechaHora("2026-11-28T16:37:33.204Z")).toBe("28/11 13:37");
+  });
+});

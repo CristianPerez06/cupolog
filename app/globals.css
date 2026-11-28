@@ -179,3 +179,31 @@ select.campo-valor { font: inherit; font-weight: 600; padding: 0.3rem 0.4rem; bo
 .tabla-ruta th:first-child { text-align: left; }
 .tabla-ruta thead th { color: var(--suave); font-weight: 600; font-size: 0.74rem; }
 .tabla-ruta tr.tachada th, .tabla-ruta tr.tachada td { text-decoration: line-through; color: var(--suave); }
+
+/* Reportes */
+.botones { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.5rem; }
+.boton:disabled, .boton-secundario:disabled { opacity: 0.55; cursor: default; }
+.hoja {
+  position: absolute; z-index: 3; bottom: 24px;
+  left: calc(var(--panel-ancho) + (100% - var(--panel-ancho)) / 2); transform: translateX(-50%);
+  width: min(380px, calc(100% - var(--panel-ancho) - 24px));
+  background: var(--superficie); border-radius: var(--radio); box-shadow: var(--sombra); padding: 0.9rem 1rem;
+  display: flex; flex-direction: column; gap: 0.35rem;
+}
+.hoja > strong { font-size: 1rem; }
+.opciones-tipo { display: flex; gap: 0.4rem; margin-top: 0.2rem; }
+.opcion-tipo { flex: 1; border: 2px solid var(--borde); background: var(--superficie); border-radius: 8px; padding: 0.4rem; cursor: pointer; font-weight: 600; }
+.opcion-tipo.cortado[aria-checked="true"] { border-color: #d23c2c; background: #fdf3f1; }
+.opcion-tipo.barro[aria-checked="true"] { border-color: #e0a500; background: #fffaeb; }
+.opcion-tipo:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+.nota-campo { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.8rem; color: var(--suave); }
+.nota-campo textarea { font: inherit; font-size: 0.9rem; color: var(--texto); border: 1px solid var(--borde); border-radius: 8px; padding: 0.4rem 0.5rem; resize: vertical; }
+.contador { align-self: flex-end; font-size: 0.72rem; }
+.error-texto { color: var(--rojo); font-size: 0.82rem; margin: 0; }
+.pin-titulo.cortado { color: #b3261e; }
+.pin-titulo.barro { color: #9a6b00; }
+.pin-nota { margin: 0; font-style: italic; }
+
+@media (max-width: 719px) {
+  .hoja { left: 0; right: 0; bottom: 0; transform: none; width: auto; border-radius: 16px 16px 0 0; z-index: 4; }
+}

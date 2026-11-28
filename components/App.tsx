@@ -7,11 +7,13 @@ import { ACOPIOS, ACOPIO_INICIAL, CAMPO_INICIAL, ESCENARIOS } from "@/data/demo"
 import { aTramos, estados as calcularEstados, kmPorEstado, type CaminosGeoJSON } from "@/lib/caminos";
 import { fMm } from "@/lib/cliente/formato";
 import { useJson } from "@/lib/cliente/useJson";
+import { firmaPins, usePins } from "@/lib/cliente/usePins";
 import { indiceLluvia } from "@/lib/transitabilidad";
 import type { LngLat } from "@/lib/geo";
 import type { ResultadoRuta } from "@/lib/server/rutear";
-import type { ArchivoLluvia, Campo, Estado, EscenarioId } from "@/lib/tipos";
+import type { ArchivoLluvia, Campo, Estado, EscenarioId, Pin } from "@/lib/tipos";
 import Mapa, { COLORES, type Marcador, type Modo } from "./Mapa";
+import { HojaMarcar, HojaPin, SeccionReportes } from "./Reportes";
 import { RutaAcopio } from "./RutaAcopio";
 import { TarjetaError } from "./Tarjetas";
 
@@ -101,6 +103,11 @@ export default function App() {
   const [modo, setModo] = useState<Modo>("normal");
   const [campo, setCampo] = useState<Campo>(CAMPO_INICIAL);
   const [acopioId, setAcopioId] = useState(ACOPIO_INICIAL);
+  const [borrador, setBorrador] = useState<LngLat | null>(null);
+  const [pinAbierto, setPinAbierto] = useState<Pin | null>(null);
+
+  const { pins, crear, borrar, borrarTodos } = usePins();
+  const firma = firmaPins(pins);
   const [verCortes, setVerCortes] = useState(false);
   const [panelAbierto, setPanelAbierto] = useState(true);
 
@@ -109,8 +116,8 @@ export default function App() {
 
   const tramos = useMemo(() => (red.dato ? aTramos(red.dato) : null), [red.dato]);
   const estados = useMemo(
-    () => (tramos && lluvia.dato ? calcularEstados(tramos, lluvia.dato, []) : null),
-    [tramos, lluvia.dato],
+    () => (tramos && lluvia.dato ? calcularEstados(tramos, lluvia.dato, pins) : null),
+    [tramos, lluvia.dato, pins],
   );
   const km = useMemo(() => (tramos && estados ? kmPorEstado(tramos, estados) : null), [tramos, estados]);
 
@@ -118,7 +125,8 @@ export default function App() {
   const ruta = useJson<ResultadoRuta>(
     pestana === "ruta" ? "/api/ruta" : null,
     { escenario, origen: { lat: campo.lat, lng: campo.lng }, acopioId },
-    [escenario, campo.lat, campo.lng, acopioId],
+    // Los pins los lee el servidor; la firma hace que se recalcule cuando cambian.
+    [escenario, campo.lat, campo.lng, acopioId, firma],
   );
   const rutaOk = pestana === "ruta" && ruta.dato?.tipo === "ok" ? ruta.dato : null;
   const acopio = ACOPIOS.find((a) => a.id === acopioId)!;
@@ -144,7 +152,15 @@ export default function App() {
     if (modo === "campo") {
       setCampo({ nombre: "Campo elegido en el mapa", lng: punto[0], lat: punto[1] });
       setModo("normal");
+    } else if (modo === "pin") {
+      // El punto ya viene pegado al camino más cercano (Mapa lo imanta).
+      setBorrador(punto);
     }
+  };
+
+  const terminarMarcado = () => {
+    setBorrador(null);
+    setModo("normal");
   };
 
   const calculandoMapa =
@@ -174,11 +190,37 @@ export default function App() {
           rutaAlternativa={rutaAlternativa}
           cortes={cortes}
           marcadores={marcadores}
+          pins={pins}
+          borrador={borrador}
           modo={modo}
           encuadre={encuadre}
           calculando={calculandoMapa}
           onClickMapa={onClickMapa}
+          onClickPin={setPinAbierto}
         />
+
+        {modo === "pin" && (
+          <HojaMarcar
+            borrador={borrador}
+            onGuardar={async (tipo, nota) => {
+              if (!borrador) return;
+              await crear(borrador, tipo, nota);
+              terminarMarcado();
+            }}
+            onOtroLugar={() => setBorrador(null)}
+            onCancelar={terminarMarcado}
+          />
+        )}
+        {modo === "normal" && pinAbierto && (
+          <HojaPin
+            pin={pinAbierto}
+            onCerrar={() => setPinAbierto(null)}
+            onBorrar={async () => {
+              await borrar(pinAbierto.id);
+              setPinAbierto(null);
+            }}
+          />
+        )}
 
         <aside className={`panel${panelAbierto ? " abierto" : ""}`} aria-label="Panel de herramientas">
           <button
@@ -242,10 +284,16 @@ export default function App() {
               </label>
             </section>
 
-            <section className="seccion">
-              <h2>Reportes de caminos</h2>
-              <p className="nota">Ninguno todavía.</p>
-            </section>
+            <SeccionReportes
+              cantidad={pins.length}
+              marcando={modo === "pin"}
+              onMarcar={() => {
+                setPinAbierto(null);
+                setBorrador(null);
+                setModo("pin");
+              }}
+              onBorrarTodos={borrarTodos}
+            />
           </div>
 
           <footer className="pie">
