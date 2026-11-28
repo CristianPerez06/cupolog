@@ -1,3 +1,10 @@
+> **Postergado (28/11/2026).** Por decisión con la designer, la UI del corredor sigue `CupoLog.html` y, por ahora, no tiene pestañas ni pantalla de Planificación. Este cambio no se aplica hasta retomarlo. Antes de aplicarlo hay que actualizarlo con lo que cambió en los cambios 12 a 14:
+> - La app se llama CupoLog y usa su sistema de diseño (tokens, Sora e Inter, claro/oscuro). La Planificación hay que armarla con esos componentes y validarla con la designer.
+> - Hay 3 lugares de entrega (las tablas son por destino) y la unidad es el cupo (camión de 30 t).
+> - Las asignaciones se confirman en bloque por solicitud (`POST /api/corredor/asignaciones` con `items`) y ya no hay simulador ni `ajustes` en Sugerencias: el "Pronóstico actualizado (demo)" se aplica sobre el reparto de CupoLog.
+> - `POST /api/corredor/reiniciar` (cambio 14) se junta con `POST /api/corredor/demo`.
+> - Las pestañas Sugerencias / Planificación van en el encabezado de CupoLog (cambio 13).
+
 ## Why
 
 Lo que el corredor acepta tiene que poder seguirse: si el pronóstico empeora, si el transportista se encaja o se demora, o si ya no se llega a la ventana, el corredor se tiene que enterar enseguida y decidir. Por las decisiones del plan, el sistema avisa pero nunca cambia nada solo: quitar una asignación es manual y devuelve el lote a Sugerencias.
