@@ -75,3 +75,14 @@ Para cada día `d` y escenario `e`:
 - [Camino de menos costo ≠ camino de menos barro] → el Dijkstra minimiza el costo ponderado, no los metros de barro, igual que la ruta del productor. Puede haber un camino con un poco menos de barro y mucho más largo. Se acepta por coherencia entre las dos apps.
 - [Tres destinos triplican el tiempo en frío] → se calculan en paralelo al primer pedido y quedan en caché; si hace falta, se precalculan las del demo al arrancar.
 - [Pins viejos] → un pin `cortado` pesa todos los días. No hay vencimiento de pins (fuera de alcance).
+
+## Medición (spike/salida-por-dia.ts, red real y pronóstico demo)
+
+- Red: 39 ms la primera vez. Una corrida completa desde el destino: 17 ms.
+- Tabla de los 36 lotes por destino, en frío: 1,4 a 1,6 s, con 103 corridas únicas de 210 (7 días × 30 escenarios). Los tres puertos, en el primer pedido de sugerencias: unos 5,5 s; después, 5 ms desde la caché.
+- Equivalencia con `caminoConMenosBarro` en 6 lotes: el mismo barro y el mismo largo (diferencia < 1 m). El camino dibujado suma el mismo barro.
+- Probabilidad media por día hacia San Lorenzo: 1,00 · 0,91 · 0,01 · 0,10 · 0,51 · 1,00 · 1,00.
+
+### Notas de implementación
+- `caminoDelLote()` recibe también el enganche del destino, para que el último pedazo llegue hasta el punto del destino sobre su tramo (el Dijkstra termina en los nodos de su segmento, como `caminoConMenosBarro`).
+- Si los 5,5 s del primer pedido molestan en la demo, se pueden precalcular las tablas al arrancar el servidor.

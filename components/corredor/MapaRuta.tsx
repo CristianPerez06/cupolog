@@ -232,8 +232,7 @@ export function MapaRuta({ modo, dato, r, d, loteId }: Props) {
         <div className={estilos.mnote}>{filaRanking.nota}.</div>
       ) : null}
       <div className={estilos.mnote}>
-        Estado típico del camino ese día (mediana de los escenarios).
-        {dato.provisorio ? " Probabilidades provisorias: el cálculo por camino llega con el cambio 12." : ""}
+        Estado típico del camino ese día (mediana de {dato.escenarios} escenarios). Los umbrales de lluvia son hipótesis sin calibrar.
       </div>
     </section>
   );

@@ -51,8 +51,7 @@ export async function POST(request: Request) {
       umbral,
       tnCamion: TN_CAMION,
       fuente: ctx.p.fuente,
-      // La tabla es provisoria hasta el cambio 12 (ver lib/server/corredor.ts).
-      provisorio: true,
+      escenarios: ctx.p.escenarios,
       destinos: ctx.destinos.map((d) => ({ id: d.id, nombre: d.nombre })),
       clima,
       solicitudes,

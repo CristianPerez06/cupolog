@@ -15,13 +15,14 @@ const MAX_PASOS = 8;
 /** Un pedazo más corto que esto no necesita punto de paso. */
 const TRAMO_MINIMO_M = 60;
 
-type Arista = { a: number; m: number; tramo: number };
-type Red = { indice: Map<string, number>; coords: LngLat[]; ady: Arista[][] };
+export type Arista = { a: number; m: number; tramo: number };
+export type Red = { indice: Map<string, number>; coords: LngLat[]; ady: Arista[][] };
 
 const redes = new WeakMap<Tramo[], Red>();
 const clave6 = ([lng, lat]: LngLat) => `${lng.toFixed(6)},${lat.toFixed(6)}`;
 
-function red(tramos: Tramo[]): Red {
+/** El grafo de la red sin los tramos prohibidos para camiones, en caché por arreglo de tramos. No dirigido. */
+export function red(tramos: Tramo[]): Red {
   const previa = redes.get(tramos);
   if (previa) return previa;
   const indice = new Map<string, number>();
@@ -56,7 +57,7 @@ function red(tramos: Tramo[]): Red {
 }
 
 /** El punto del tramo más cercano: el tramo, el segmento y la fracción. */
-function enganche(punto: LngLat, tramos: Tramo[], maxM: number) {
+export function enganche(punto: LngLat, tramos: Tramo[], maxM: number) {
   const o = aXY(punto[0], punto[1]);
   // Margen en grados para el prefiltro: con uno fijo de 0,003° no encontraba nada.
   const g = maxM / 90_000;
@@ -76,6 +77,17 @@ function enganche(punto: LngLat, tramos: Tramo[], maxM: number) {
     }
   }
   return mejor;
+}
+
+/** Peso por metro de un tramo (por `props.id`) según su estado y su superficie. */
+export function pesoTramo(tramo: number, est: Estado[], tramos: Tramo[]): number {
+  return est[tramo] === "rojo"
+    ? PESOS.rojo
+    : est[tramo] === "amarillo"
+      ? PESOS.amarillo
+      : tramos[tramo]?.props.clase === "pavimento"
+        ? PESOS.pavimento
+        : PESOS.otro;
 }
 
 export type CaminoLocal = {
@@ -99,14 +111,7 @@ export function caminoConMenosBarro(origen: LngLat, destino: LngLat, tramos: Tra
   const ed = enganche(destino, aptos, 2000);
   if (!eo || !ed) return null;
 
-  const peso = (tramo: number) =>
-    est[tramo] === "rojo"
-      ? PESOS.rojo
-      : est[tramo] === "amarillo"
-        ? PESOS.amarillo
-        : tramos[tramo]?.props.clase === "pavimento"
-          ? PESOS.pavimento
-          : PESOS.otro;
+  const peso = (tramo: number) => pesoTramo(tramo, est, tramos);
   const esRojo = (tramo: number) => est[tramo] === "rojo";
   const n = r.coords.length;
   const costo = new Float64Array(n).fill(Infinity);
@@ -196,7 +201,7 @@ export function caminoConMenosBarro(origen: LngLat, destino: LngLat, tramos: Tra
   };
 }
 
-function nodoDe(r: Red, p: LngLat): number {
+export function nodoDe(r: Red, p: LngLat): number {
   return r.indice.get(clave6(p)) ?? -1;
 }
 
@@ -215,7 +220,7 @@ function mitad(pts: LngLat[], total: number): LngLat {
 }
 
 /** Montículo binario mínimo de (nodo, costo). */
-class Monticulo {
+export class Monticulo {
   private nodos: number[] = [];
   private costos: number[] = [];
   get tamano() {

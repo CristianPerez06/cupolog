@@ -1,5 +1,6 @@
 import { LOTES } from "@/data/corredor";
-import { caminoDelLote } from "@/lib/server/corredor";
+import { pinsParaCalcular } from "@/lib/server/almacen";
+import { caminoDe } from "@/lib/server/salida-por-dia";
 import { esModoCorredor } from "@/lib/server/pronostico";
 
 export const dynamic = "force-dynamic";
@@ -17,7 +18,7 @@ export async function GET(request: Request) {
   if (!lote) return error("Lote desconocido", 400);
   if (!Number.isInteger(dia) || dia < 1 || dia > 7) return error("Día inválido", 400);
   try {
-    const camino = await caminoDelLote(modo, lote, destinoId, dia);
+    const camino = await caminoDe({ modo, destinoId, punto: lote, dia, pins: await pinsParaCalcular() });
     if (!camino) return error("No hay camino entre el lote y el destino", 404);
     return Response.json(camino);
   } catch (e) {

@@ -18,7 +18,7 @@ export type RespuestaSugerencias = {
   umbral: number;
   tnCamion: number;
   fuente: string;
-  provisorio: boolean;
+  escenarios: number;
   destinos: { id: string; nombre: string }[];
   clima: Record<string, number[]>;
   solicitudes: ResultadoSolicitud[];
