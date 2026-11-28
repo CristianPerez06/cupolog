@@ -58,20 +58,30 @@ Variables opcionales en [`.env.example`](.env.example).
 
 `?demo=realista` (por defecto) u `?demo=optimista` eligen el campo y el
 acopio iniciales. En "Tormenta de agosto", hacia la Terminal portuaria San
-Lorenzo (verificado el 28/11/2026):
+Lorenzo:
 
 | Caso | Campo | Resultado |
 |---|---|---|
-| realista | Campo La Esperanza (ejemplo) | "No se llega hoy sin pasar por barro": 5,7 km de barro en la ruta de siempre y 2,7 km en la de menos barro |
-| optimista | Campo Los Aromos (ejemplo) | "Se llega, con desvío": de 56 min con 5,1 km de barro a 61 min sin barro |
+| realista | Campo La Esperanza (ejemplo) | "No se llega hoy sin pasar por barro": 5,8 km de barro en la ruta de siempre y 2,8 km en la de menos barro |
+| optimista | Campo Los Aromos (ejemplo) | "Se llega, con desvío": de 56 min con 5,2 km de barro a 61 min sin barro |
 
-Las cifras pueden moverse un poco si cambia OSM. El diseño original (27/11)
-daba 5,8 y 2,8 km para el realista, y 5,2 km para el optimista.
+## Red de caminos y respaldo de Valhalla
 
-`pnpm congelar` graba en `data/valhalla-congelado.json` todas las respuestas
-de Valhalla de los dos casos (a los 8 destinos, en los tres escenarios) y del
-flete, para que la demo ande aunque FOSSGIS esté lento o caído. Hay que volver
-a grabarlo cada vez que cambia la red o el algoritmo de ruteo.
+Las rutas dependen de la red de caminos y de las respuestas de Valhalla, así
+que las dos están fijas en el repo para que los resultados sean reproducibles:
+
+- `public/caminos.geojson` es una descarga de OSM con 21.749 tramos. `pnpm
+  datos:caminos` baja la red de hoy, que ya es otra (21.822 tramos el
+  28/11/2026): regenerarla cambia las rutas.
+- `data/valhalla-congelado.json` guarda las respuestas de Valhalla de los
+  casos de demo y del flete. Las respuestas de FOSSGIS cambian con el tiempo,
+  así que sin el respaldo algunos desvíos del flete dan distinto.
+- Los cuerpos de los pedidos se arman siempre igual (coordenadas redondeadas
+  con `toFixed(6)`, sin `type` en los puntos de corte), porque la clave del
+  respaldo es el hash del endpoint y el cuerpo.
+
+`pnpm congelar` agrega al respaldo las respuestas que falten sin pisar las que
+ya están. Hay que volver a correrlo si cambia la red o el algoritmo de ruteo.
 
 ## Datos de viento
 

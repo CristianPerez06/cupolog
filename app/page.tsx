@@ -1,4 +1,4 @@
-import App from "@/components/App";
+import { App } from "@/components/App";
 import { esDemo } from "@/data/demo";
 
 /** `?demo=realista|optimista` elige el campo y el acopio iniciales; cualquier otro valor es realista. */

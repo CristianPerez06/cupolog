@@ -16,7 +16,7 @@ import {
   type MotivoCorte,
 } from "@/lib/exclusiones";
 import { desvio, estadoCarga, ordenarCargas, type EstadoCarga } from "@/lib/flete";
-import { distanciaM, LineaIndexada, preferirPavimento, solapes, type LngLat, type Solape } from "@/lib/geo";
+import { distanciaM, LineaIndexada, solapes, type LngLat, type Solape } from "@/lib/geo";
 import type { Carga, Estado, Pin, Tramo, Viaje } from "@/lib/tipos";
 import { MAX_CELDAS_MATRIZ, type OpcionesRuteo } from "@/lib/valhalla";
 import { matriz, ruta } from "./valhalla-cliente";
@@ -75,25 +75,22 @@ export const destinoDe = (c: Carga): LngLat => [c.destino_lon, c.destino_lat];
 export async function analizar(viaje: Viaje, cargas: Carga[], tramos: Tramo[], estados: Estado[], pins: Pin[], signal?: AbortSignal) {
   const { A, B } = puntosViaje(viaje);
   const nodos = cruces(tramos);
-  const peso = new Map<number, { solapes: Solape[]; peso: number }>();
+  const peso = new Map<number, { s: Solape; peso: number }>();
   const acceso = new Map<string, number>();
   const lineas: LineaIndexada[] = [];
 
   /** Suma el barro cortable de una ruta como peso por tramo y devuelve los metros rojos de su salida y su llegada. */
   const sumar = (linea: LineaIndexada): number => {
     const e = extremos(linea, nodos);
-    const medidos = preferirPavimento(solapes(linea, tramos), (id) => tramos[id].props.clase === "pavimento", linea);
     let puntasM = 0;
-    for (const s of medidos) {
-      if (estados[s.tramoId] !== "rojo") continue;
-      puntasM += enExtremos(s, e);
-      const c = cortable(s, linea, e);
+    for (const r of solapes(linea, tramos)) {
+      if (estados[r.tramoId] !== "rojo") continue;
+      puntasM += enExtremos(r, e);
+      const c = cortable(r, linea, e);
       if (!c) continue;
       const previo = peso.get(c.tramoId);
-      if (previo) {
-        previo.peso += c.largoM;
-        previo.solapes.push(c);
-      } else peso.set(c.tramoId, { solapes: [c], peso: c.largoM });
+      if (previo) previo.peso += c.largoM;
+      else peso.set(c.tramoId, { s: c, peso: c.largoM });
     }
     return puntasM;
   };
@@ -130,14 +127,12 @@ export async function analizar(viaje: Viaje, cargas: Carga[], tramos: Tramo[], e
     }
   }
   // Después los tramos rojos que más metros suman entre todas las rutas.
-  const ordenados = [...peso.entries()].sort((a, b) => b[1].peso - a[1].peso);
-  fuera: for (const [tramoId, { solapes: lista }] of ordenados) {
-    for (const s of [...lista].sort((a, b) => b.largoM - a.largoM)) {
-      for (const p of puntosDeCorte(s)) {
-        if (cortes.length >= MAX_CORTES) break fuera;
-        if (cortes.some((c) => distanciaM(c.centro, p) < SIN_REPETIR_M)) continue;
-        cortes.push({ centro: p, ladoM: LADO_CORTE_M, tramoId, motivo: "rojo" });
-      }
+  const ordenados = [...peso.values()].sort((a, b) => b.peso - a.peso);
+  fuera: for (const { s } of ordenados) {
+    for (const p of puntosDeCorte(s)) {
+      if (cortes.some((c) => distanciaM(c.centro, p) < SIN_REPETIR_M)) continue;
+      if (cortes.length >= MAX_CORTES) break fuera;
+      cortes.push({ centro: p, ladoM: LADO_CORTE_M, tramoId: s.tramoId, motivo: "rojo" });
     }
   }
   return { A, B, cortes, acceso };

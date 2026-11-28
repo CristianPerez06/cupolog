@@ -18,13 +18,13 @@ export const ACOPIOS: Acopio[] = [
 ];
 
 /**
- * Casos de demostración, elegibles con `?demo=`. Cifras del 28/11/2026 en la
- * tormenta (pueden moverse un poco si OSM cambió; ver README):
+ * Casos de demostración, elegibles con `?demo=`. En la tormenta, con la red y
+ * el respaldo de Valhalla del repo (verificado el 28/11/2026):
  * - realista: sale por tierra al oeste de San Jerónimo Sud; no se llega sin
- *   barro (5,7 km en la normal, 2,7 en la de menos barro).
+ *   barro (5,8 km en la normal, 2,8 en la de menos barro).
  * - optimista: sobre una calle asfaltada entre Roldán y Funes; la ruta de
  *   siempre toma un atajo de tierra y hay un desvío limpio (de 56 min con
- *   5,1 km de barro a 61 min sin barro).
+ *   5,2 km de barro a 61 min sin barro).
  */
 export const DEMOS = {
   realista: { campo: { nombre: "Campo La Esperanza (ejemplo)", lat: -32.87129, lng: -61.06793 }, acopioId: "puerto-sl" },

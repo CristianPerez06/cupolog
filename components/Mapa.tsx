@@ -1,404 +1,367 @@
-"use client";
+'use client'
 
-// Mapa de transitabilidad: MapLibre con OpenFreeMap Positron, los caminos
-// pintados por estado y las capas de rutas, recorrido, cortes, pins y
-// marcadores que llenan los cambios siguientes.
-import { useEffect, useRef, useState } from "react";
-import type { GeoJSONSource, Map as MapaMapLibre, MapMouseEvent, Marker } from "maplibre-gl";
-import type { FeatureCollection } from "geojson";
-import "maplibre-gl/dist/maplibre-gl.css";
-import type { CaminosGeoJSON } from "@/lib/caminos";
-import { puntoMasCercano, type LngLat } from "@/lib/geo";
-import type { Estado, Pin } from "@/lib/tipos";
+// maplibre-gl v6 no tiene export por defecto: se importa por nombre.
+import { type GeoJSONSource, LngLatBounds, Map as MapLibreMap, Marker, setWorkerUrl } from 'maplibre-gl'
+import 'maplibre-gl/dist/maplibre-gl.css'
+import { useEffect, useRef, useState } from 'react'
 
-export const ESTILO = "https://tiles.openfreemap.org/styles/positron";
-export const CENTRO: LngLat = [-60.89, -32.78];
-export const ZOOM = 10.2;
+import type { CaminosGeoJSON as ColeccionTramos } from '@/lib/caminos'
+import type { Estado, Pin } from '@/lib/tipos'
 
-export const COLORES = {
-  verde: "#2f9e5a",
-  amarillo: "#e0a500",
-  rojo: "#d23c2c",
-  pavimento: "#9aa0a6",
-} as const;
+/** Un punto como objeto { lng, lat } (la lógica de lib/ usa tuplas [lng, lat]). */
+export type LngLat = { lng: number; lat: number }
 
-const AZUL = "#2b6cdf";
-const VIOLETA = "#7048c8";
+/**
+ * Dónde está el worker de MapLibre. Sin esto el mapa no dibuja teselas y casi
+ * no dice por qué: v6 calcula la URL del worker desde su propio
+ * `import.meta.url`, que Turbopack reescribe. scripts/copy-maplibre-worker.mjs
+ * lo copia a public/maplibre/ en cada `dev` y `build`.
+ */
+setWorkerUrl('/maplibre/maplibre-gl-worker.mjs')
 
-export type Modo = "normal" | "pin" | "campo";
+const ESTILO = 'https://tiles.openfreemap.org/styles/positron'
+const CENTRO: [number, number] = [-60.89, -32.78]
 
-export type TipoMarcador = "campo" | "acopio" | "A" | "O" | "D" | "B";
-
-export type Marcador = {
-  id: string;
-  tipo: TipoMarcador;
-  punto: LngLat;
-  etiqueta: string;
-};
-
-export type Corte = { centro: LngLat };
-
-export type PropsMapa = {
-  caminos: CaminosGeoJSON | null;
-  estados: Estado[] | null;
-  rutaNormal?: LngLat[] | null;
-  rutaAlternativa?: LngLat[] | null;
-  recorrido?: LngLat[] | null;
-  cortes?: Corte[];
-  pins?: Pin[];
-  marcadores?: Marcador[];
-  /** Pin que el usuario está por poner. */
-  borrador?: LngLat | null;
-  modo?: Modo;
-  /** Clave de encuadre: cuando cambia y no está vacía, se encuadran las líneas una vez. */
-  encuadre?: string;
-  /** Texto de la píldora mientras se calcula ("Calculando ruta…"); null si no. */
-  calculando?: string | null;
-  onClickMapa?: (punto: LngLat) => void;
-  onClickPin?: (pin: Pin) => void;
-};
-
-// Grosor de las líneas según el zoom: [zoom, px] de a pares.
-const grosor = (...pares: number[]) => ["interpolate", ["linear"], ["zoom"], ...pares] as unknown as number;
-
-const CAPAS_RUTA = ["ruta-normal", "ruta-alt-borde", "ruta-alt", "recorrido-borde", "recorrido"] as const;
-const OPACIDAD_RUTA: Record<(typeof CAPAS_RUTA)[number], number> = {
-  "ruta-normal": 0.9,
-  "ruta-alt-borde": 0.95,
-  "ruta-alt": 1,
-  "recorrido-borde": 0.95,
-  recorrido: 1,
-};
-const CAPAS_IMAN_RUTA = ["ruta-alt", "ruta-normal", "recorrido"];
-const CAPAS_IMAN_RED = ["caminos-tierra", "caminos-pavimento"];
-const IMAN_PX = 8;
-
-const VACIO: FeatureCollection = { type: "FeatureCollection", features: [] };
-
-const linea = (coords: LngLat[] | null | undefined): FeatureCollection =>
-  coords && coords.length > 1
-    ? { type: "FeatureCollection", features: [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: coords } }] }
-    : VACIO;
-
-const puntos = <T,>(lista: T[], punto: (x: T) => LngLat, props: (x: T) => Record<string, unknown>): FeatureCollection => ({
-  type: "FeatureCollection",
-  features: lista.map((x) => ({ type: "Feature", properties: props(x), geometry: { type: "Point", coordinates: punto(x) } })),
-});
-
-function agregarCapas(mapa: MapaMapLibre) {
-  mapa.addSource("caminos", { type: "geojson", data: VACIO, promoteId: "id" });
-  for (const id of ["ruta-normal", "ruta-alt", "recorrido", "cortes", "pins"]) {
-    mapa.addSource(id, { type: "geojson", data: VACIO });
-  }
-
-  mapa.addLayer({
-    id: "caminos-pavimento",
-    type: "line",
-    source: "caminos",
-    filter: ["==", ["get", "clase"], "pavimento"],
-    layout: { "line-cap": "round", "line-join": "round" },
-    paint: { "line-color": COLORES.pavimento, "line-width": grosor(9, 0.4, 12, 1.4, 15, 3), "line-opacity": 0.75 },
-  });
-  mapa.addLayer({
-    id: "caminos-tierra",
-    type: "line",
-    source: "caminos",
-    filter: ["!=", ["get", "clase"], "pavimento"],
-    layout: { "line-cap": "round", "line-join": "round" },
-    paint: {
-      "line-color": [
-        "match",
-        ["coalesce", ["feature-state", "estado"], "verde"],
-        "rojo", COLORES.rojo,
-        "amarillo", COLORES.amarillo,
-        COLORES.verde,
-      ],
-      "line-width": grosor(9, 0.7, 12, 2, 15, 4.5),
-    },
-  });
-
-  mapa.addLayer({
-    id: "ruta-normal",
-    type: "line",
-    source: "ruta-normal",
-    layout: { "line-cap": "round", "line-join": "round" },
-    paint: { "line-color": "#5f6368", "line-width": grosor(9, 2, 13, 4, 16, 7), "line-dasharray": [1.5, 1.5], "line-opacity": OPACIDAD_RUTA["ruta-normal"] },
-  });
-  mapa.addLayer({
-    id: "ruta-alt-borde",
-    type: "line",
-    source: "ruta-alt",
-    layout: { "line-cap": "round", "line-join": "round" },
-    paint: { "line-color": "#ffffff", "line-width": grosor(9, 5, 13, 8, 16, 12), "line-opacity": OPACIDAD_RUTA["ruta-alt-borde"] },
-  });
-  mapa.addLayer({
-    id: "ruta-alt",
-    type: "line",
-    source: "ruta-alt",
-    layout: { "line-cap": "round", "line-join": "round" },
-    paint: { "line-color": AZUL, "line-width": grosor(9, 3, 13, 5, 16, 8), "line-opacity": OPACIDAD_RUTA["ruta-alt"] },
-  });
-  mapa.addLayer({
-    id: "recorrido-borde",
-    type: "line",
-    source: "recorrido",
-    layout: { "line-cap": "round", "line-join": "round" },
-    paint: { "line-color": "#ffffff", "line-width": grosor(9, 5, 13, 8, 16, 12), "line-opacity": OPACIDAD_RUTA["recorrido-borde"] },
-  });
-  mapa.addLayer({
-    id: "recorrido",
-    type: "line",
-    source: "recorrido",
-    layout: { "line-cap": "round", "line-join": "round" },
-    paint: { "line-color": VIOLETA, "line-width": grosor(9, 3, 13, 5, 16, 8), "line-opacity": OPACIDAD_RUTA.recorrido },
-  });
-
-  mapa.addLayer({
-    id: "cortes",
-    type: "circle",
-    source: "cortes",
-    minzoom: 11,
-    paint: {
-      "circle-color": "#ffffff",
-      "circle-stroke-color": COLORES.rojo,
-      "circle-stroke-width": 2,
-      "circle-radius": grosor(11, 3, 14, 6, 16, 9),
-    },
-  });
-
-  const colorPin = ["match", ["get", "tipo"], "cortado", COLORES.rojo, COLORES.amarillo] as unknown as string;
-  mapa.addLayer({
-    id: "pins-halo",
-    type: "circle",
-    source: "pins",
-    paint: { "circle-color": colorPin, "circle-opacity": 0.25, "circle-radius": grosor(9, 9, 14, 16) },
-  });
-  mapa.addLayer({
-    id: "pins",
-    type: "circle",
-    source: "pins",
-    paint: { "circle-color": colorPin, "circle-stroke-color": "#ffffff", "circle-stroke-width": 2, "circle-radius": grosor(9, 5, 14, 8) },
-  });
+export const COLORES: Record<Estado | 'pavimento', string> = {
+  verde: '#2f9e5a',
+  amarillo: '#e0a500',
+  rojo: '#d23c2c',
+  pavimento: '#9aa0a6',
 }
 
-/** El punto más cercano de las líneas dibujadas a pocos px del clic: primero las rutas, después la red. */
-function imantar(mapa: MapaMapLibre, e: MapMouseEvent): LngLat {
-  const clic: LngLat = [e.lngLat.lng, e.lngLat.lat];
+export interface Marcador {
+  id: string
+  lng: number
+  lat: number
+  tipo: 'campo' | 'acopio' | 'A' | 'B' | 'O' | 'D'
+  etiqueta: string
+}
+
+export type Linea = [number, number][]
+
+interface Props {
+  caminos: ColeccionTramos | null
+  estados: Estado[] | null
+  rutaNormal: Linea | null
+  rutaAlternativa: Linea | null
+  recorrido: Linea[] | null
+  cortes: { centro: LngLat }[]
+  pins: Pin[]
+  marcadores: Marcador[]
+  borrador: LngLat | null
+  modo: 'normal' | 'pin' | 'campo'
+  /** Cambia cuando hay que volver a encuadrar las líneas. */
+  encuadre: string
+  /** Mientras se calcula: el texto de la píldora sobre el mapa, y las rutas viejas se atenúan. */
+  calculando?: string | null
+  onClickMapa: (p: LngLat) => void
+  onClickPin: (pin: Pin) => void
+}
+
+const vacia = { type: 'FeatureCollection' as const, features: [] }
+
+function lineas(ls: Linea[]) {
+  return {
+    type: 'FeatureCollection' as const,
+    features: ls
+      .filter((l) => l.length > 1)
+      .map((coordinates, i) => ({ type: 'Feature' as const, id: i, properties: { i }, geometry: { type: 'LineString' as const, coordinates } })),
+  }
+}
+
+function puntos(ps: { lng: number; lat: number; props?: Record<string, unknown> }[]) {
+  return {
+    type: 'FeatureCollection' as const,
+    features: ps.map((p, i) => ({
+      type: 'Feature' as const,
+      id: i,
+      properties: p.props ?? {},
+      geometry: { type: 'Point' as const, coordinates: [p.lng, p.lat] },
+    })),
+  }
+}
+
+/**
+ * El punto de camino más cercano al toque, a menos de 24 px.
+ *
+ * Un pin marcado con el dedo rara vez cae justo sobre el camino; pegado a la
+ * ruta dibujada (o al camino de tierra más cercano) corta lo que tiene que
+ * cortar. La ruta tiene prioridad sobre los demás caminos.
+ */
+const IMAN_PX = 24
+function pegarAlCamino(m: MapLibreMap, x: number, y: number): LngLat | null {
   const caja: [[number, number], [number, number]] = [
-    [e.point.x - IMAN_PX, e.point.y - IMAN_PX],
-    [e.point.x + IMAN_PX, e.point.y + IMAN_PX],
-  ];
-  for (const capas of [CAPAS_IMAN_RUTA, CAPAS_IMAN_RED]) {
-    const features = mapa.queryRenderedFeatures(caja, { layers: capas.filter((c) => mapa.getLayer(c)) });
-    let mejor: { punto: LngLat; distM: number } | null = null;
-    for (const f of features) {
-      const lineas =
-        f.geometry.type === "LineString" ? [f.geometry.coordinates] : f.geometry.type === "MultiLineString" ? f.geometry.coordinates : [];
+    [x - IMAN_PX, y - IMAN_PX],
+    [x + IMAN_PX, y + IMAN_PX],
+  ]
+  for (const capas of [['ruta-alt', 'ruta-normal', 'recorrido'], ['caminos-tierra', 'caminos-pavimento']]) {
+    let mejor: { d: number; p: [number, number] } | null = null
+    for (const f of m.queryRenderedFeatures(caja, { layers: capas })) {
+      const g = f.geometry
+      const lineas = g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : []
       for (const l of lineas) {
-        if (l.length < 2) continue;
-        const candidato = puntoMasCercano(clic, l as LngLat[]);
-        if (!mejor || candidato.distM < mejor.distM) mejor = candidato;
+        for (let i = 1; i < l.length; i++) {
+          const a = m.project(l[i - 1] as [number, number])
+          const b = m.project(l[i] as [number, number])
+          const dx = b.x - a.x
+          const dy = b.y - a.y
+          const l2 = dx * dx + dy * dy
+          const t = l2 ? Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / l2)) : 0
+          const px = a.x + t * dx
+          const py = a.y + t * dy
+          const d = Math.hypot(x - px, y - py)
+          if (d <= IMAN_PX && (!mejor || d < mejor.d)) mejor = { d, p: [px, py] }
+        }
       }
     }
-    if (mejor) return mejor.punto;
+    if (mejor) {
+      const ll = m.unproject(mejor.p)
+      return { lng: ll.lng, lat: ll.lat }
+    }
   }
-  return clic;
+  return null
 }
 
-function elementoMarcador(m: Marcador): HTMLElement {
-  const el = document.createElement("div");
-  el.className = `marcador marcador-${m.tipo === "campo" || m.tipo === "acopio" ? m.tipo : "letra"}`;
-  const punto = document.createElement("span");
-  punto.className = "marcador-punto";
-  punto.textContent = m.tipo.length === 1 ? m.tipo : "";
-  const etiqueta = document.createElement("span");
-  etiqueta.className = "marcador-etiqueta";
-  etiqueta.textContent = m.etiqueta;
-  el.append(punto, etiqueta);
-  return el;
-}
+export function Mapa(props: Props) {
+  const contenedor = useRef<HTMLDivElement>(null)
+  const mapa = useRef<MapLibreMap | null>(null)
+  const [listo, setListo] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const marcadores = useRef<Marker[]>([])
+  const borrador = useRef<Marker | null>(null)
+  const handlers = useRef(props)
+  handlers.current = props
 
-export default function Mapa(props: PropsMapa) {
-  const {
-    caminos, estados, rutaNormal, rutaAlternativa, recorrido, cortes = [], pins = [], marcadores = [],
-    borrador = null, modo = "normal", encuadre = "", calculando = null,
-  } = props;
-
-  const contenedor = useRef<HTMLDivElement>(null);
-  const mapaRef = useRef<MapaMapLibre | null>(null);
-  const libRef = useRef<typeof import("maplibre-gl") | null>(null);
-  const [listo, setListo] = useState(false);
-  // Los handlers leen siempre los props actuales sin volver a registrarse.
-  const actuales = useRef(props);
-  actuales.current = props;
-
-  // Crear el mapa (maplibre-gl usa window: se importa en el navegador).
   useEffect(() => {
-    let cancelado = false;
-    let mapa: MapaMapLibre | null = null;
-    (async () => {
-      const lib = await import("maplibre-gl");
-      if (cancelado || !contenedor.current) return;
-      // Ver scripts/copy-maplibre-worker.mjs.
-      lib.setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
-      libRef.current = lib;
-      mapa = new lib.Map({
-        container: contenedor.current,
-        style: ESTILO,
-        center: CENTRO,
-        zoom: ZOOM,
-        attributionControl: { compact: true },
-      });
-      mapa.addControl(new lib.NavigationControl({ showCompass: false }), "bottom-right");
-      mapaRef.current = mapa;
-      mapa.on("load", () => {
-        if (cancelado || !mapa) return;
-        agregarCapas(mapa);
-        setListo(true);
-      });
-      mapa.on("click", (e) => {
-        if (!mapa) return;
-        const { modo: m = "normal", onClickMapa, onClickPin, pins: ps = [] } = actuales.current;
-        if (m === "normal" && mapa.getLayer("pins")) {
-          const tocado = mapa.queryRenderedFeatures(
-            [[e.point.x - 6, e.point.y - 6], [e.point.x + 6, e.point.y + 6]],
-            { layers: ["pins"] },
-          )[0];
-          const pin = tocado && ps.find((p) => p.id === tocado.properties?.id);
-          if (pin) {
-            onClickPin?.(pin);
-            return;
-          }
+    if (!contenedor.current) return
+    const m = new MapLibreMap({
+      container: contenedor.current,
+      style: ESTILO,
+      center: CENTRO,
+      zoom: 10.2,
+      attributionControl: { compact: true, customAttribution: 'Ruteo: Valhalla · FOSSGIS · Lluvia: Open-Meteo' },
+    })
+    mapa.current = m
+    m.on('error', (e) => {
+      if (!m.isStyleLoaded()) setError((e.error as Error | undefined)?.message ?? 'No se pudo cargar el mapa')
+    })
+    m.on('load', () => {
+      m.addSource('caminos', { type: 'geojson', data: vacia })
+      m.addLayer({
+        id: 'caminos-pavimento',
+        type: 'line',
+        source: 'caminos',
+        filter: ['==', ['get', 'clase'], 'pavimento'],
+        paint: { 'line-color': COLORES.pavimento, 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 0.6, 14, 2.5] },
+      })
+      m.addLayer({
+        id: 'caminos-tierra',
+        type: 'line',
+        source: 'caminos',
+        filter: ['!=', ['get', 'clase'], 'pavimento'],
+        layout: { 'line-cap': 'round' },
+        paint: {
+          // Repintar es cambiar datos, no capas: el color sale de la propiedad `estado`.
+          'line-color': ['match', ['get', 'estado'], 'rojo', COLORES.rojo, 'amarillo', COLORES.amarillo, COLORES.verde],
+          'line-width': ['interpolate', ['linear'], ['zoom'], 9, 1, 12, 2.2, 15, 5],
+          'line-opacity': 0.85,
+        },
+      })
+
+      m.addSource('ruta-normal', { type: 'geojson', data: vacia })
+      m.addSource('ruta-alt', { type: 'geojson', data: vacia })
+      m.addSource('recorrido', { type: 'geojson', data: vacia })
+      m.addLayer({
+        id: 'ruta-normal',
+        type: 'line',
+        source: 'ruta-normal',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#1d1d1f', 'line-width': 3, 'line-opacity': 0.55, 'line-dasharray': [1.5, 1.5] },
+      })
+      m.addLayer({
+        id: 'ruta-alt-borde',
+        type: 'line',
+        source: 'ruta-alt',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#ffffff', 'line-width': 8 },
+      })
+      m.addLayer({
+        id: 'ruta-alt',
+        type: 'line',
+        source: 'ruta-alt',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#1f5fd1', 'line-width': 4.5 },
+      })
+      m.addLayer({
+        id: 'recorrido-borde',
+        type: 'line',
+        source: 'recorrido',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#ffffff', 'line-width': 8 },
+      })
+      m.addLayer({
+        id: 'recorrido',
+        type: 'line',
+        source: 'recorrido',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': ['match', ['get', 'i'], 0, '#7a7a85', 1, '#1f5fd1', '#7a7a85'],
+          'line-width': ['match', ['get', 'i'], 1, 5, 3.5],
+        },
+      })
+
+      m.addSource('cortes', { type: 'geojson', data: vacia })
+      m.addLayer({
+        id: 'cortes',
+        type: 'circle',
+        source: 'cortes',
+        minzoom: 11,
+        paint: { 'circle-radius': 3, 'circle-color': '#ffffff', 'circle-stroke-color': COLORES.rojo, 'circle-stroke-width': 2 },
+      })
+
+      m.addSource('pins', { type: 'geojson', data: vacia })
+      m.addLayer({
+        id: 'pins-halo',
+        type: 'circle',
+        source: 'pins',
+        paint: { 'circle-radius': 14, 'circle-color': ['match', ['get', 'tipo'], 'cortado', COLORES.rojo, COLORES.amarillo], 'circle-opacity': 0.2 },
+      })
+      m.addLayer({
+        id: 'pins',
+        type: 'circle',
+        source: 'pins',
+        paint: {
+          'circle-radius': 7,
+          'circle-color': ['match', ['get', 'tipo'], 'cortado', COLORES.rojo, COLORES.amarillo],
+          'circle-stroke-color': '#ffffff',
+          'circle-stroke-width': 2.5,
+        },
+      })
+
+      m.on('click', (e) => {
+        const enPin = m.queryRenderedFeatures(e.point, { layers: ['pins', 'pins-halo'] })[0]
+        const h = handlers.current
+        if (enPin && h.modo === 'normal') {
+          const pin = h.pins.find((p) => p.id === enPin.properties?.id)
+          if (pin) h.onClickPin(pin)
+          return
         }
-        onClickMapa?.(m === "pin" ? imantar(mapa, e) : [e.lngLat.lng, e.lngLat.lat]);
-      });
-    })();
+        if (h.modo === 'pin') {
+          h.onClickMapa(pegarAlCamino(m, e.point.x, e.point.y) ?? { lng: e.lngLat.lng, lat: e.lngLat.lat })
+          return
+        }
+        h.onClickMapa({ lng: e.lngLat.lng, lat: e.lngLat.lat })
+      })
+      m.on('mouseenter', 'pins', () => (m.getCanvas().style.cursor = 'pointer'))
+      m.on('mouseleave', 'pins', () => (m.getCanvas().style.cursor = ''))
+      setListo(true)
+    })
     return () => {
-      cancelado = true;
-      mapa?.remove();
-      mapaRef.current = null;
-      setListo(false);
-    };
-  }, []);
-
-  // La red se carga una sola vez.
-  useEffect(() => {
-    const fuente = listo ? (mapaRef.current?.getSource("caminos") as GeoJSONSource | undefined) : undefined;
-    if (fuente && caminos) fuente.setData(caminos as unknown as FeatureCollection);
-  }, [listo, caminos]);
-
-  // Los estados van como feature-state: repintar no reenvía los 7 MB.
-  useEffect(() => {
-    const mapa = mapaRef.current;
-    if (!listo || !mapa || !caminos || !estados) return;
-    const pintar = () => {
-      for (const f of caminos.features) {
-        const { id, clase } = f.properties;
-        if (clase !== "pavimento") mapa.setFeatureState({ source: "caminos", id }, { estado: estados[id] ?? "verde" });
-      }
-    };
-    if (mapa.isSourceLoaded("caminos")) pintar();
-    else {
-      const alCargar = (e: { sourceId?: string; isSourceLoaded?: boolean }) => {
-        if (e.sourceId === "caminos" && e.isSourceLoaded) {
-          mapa.off("sourcedata", alCargar);
-          pintar();
-        }
-      };
-      mapa.on("sourcedata", alCargar);
-      return () => {
-        mapa.off("sourcedata", alCargar);
-      };
+      m.remove()
+      mapa.current = null
     }
-  }, [listo, caminos, estados]);
+  }, [])
 
-  // Rutas y recorrido.
+  // Caminos coloreados por estado.
   useEffect(() => {
-    const mapa = mapaRef.current;
-    if (!listo || !mapa) return;
-    (mapa.getSource("ruta-normal") as GeoJSONSource).setData(linea(rutaNormal));
-    (mapa.getSource("ruta-alt") as GeoJSONSource).setData(linea(rutaAlternativa));
-    (mapa.getSource("recorrido") as GeoJSONSource).setData(linea(recorrido));
-  }, [listo, rutaNormal, rutaAlternativa, recorrido]);
-
-  useEffect(() => {
-    const mapa = mapaRef.current;
-    if (!listo || !mapa) return;
-    (mapa.getSource("cortes") as GeoJSONSource).setData(puntos(cortes, (c) => c.centro, () => ({})));
-  }, [listo, cortes]);
-
-  useEffect(() => {
-    const mapa = mapaRef.current;
-    if (!listo || !mapa) return;
-    (mapa.getSource("pins") as GeoJSONSource).setData(puntos(pins, (p) => [p.lon, p.lat], (p) => ({ id: p.id, tipo: p.tipo })));
-  }, [listo, pins]);
-
-  // Marcadores del DOM, con etiqueta.
-  const marcadoresRef = useRef(new Map<string, { marker: Marker; clave: string }>());
-  useEffect(() => {
-    const mapa = mapaRef.current;
-    const lib = libRef.current;
-    if (!listo || !mapa || !lib) return;
-    const vivos = marcadoresRef.current;
-    const lista: Marcador[] = borrador ? [...marcadores, { id: "__borrador", tipo: "campo", punto: borrador, etiqueta: "" }] : marcadores;
-    const ids = new Set(lista.map((m) => m.id));
-    for (const [id, { marker }] of vivos) {
-      if (!ids.has(id)) {
-        marker.remove();
-        vivos.delete(id);
-      }
+    const m = mapa.current
+    if (!listo || !m || !props.caminos) return
+    const est = props.estados
+    for (const f of props.caminos.features) {
+      ;(f.properties as unknown as Record<string, unknown>).estado = est ? est[f.properties.id] : 'verde'
     }
-    for (const m of lista) {
-      const clave = `${m.tipo}|${m.etiqueta}`;
-      const vivo = vivos.get(m.id);
-      if (vivo && vivo.clave === clave) {
-        vivo.marker.setLngLat(m.punto);
-        continue;
-      }
-      vivo?.marker.remove();
-      const el = m.id === "__borrador" ? Object.assign(document.createElement("div"), { className: "marcador-borrador" }) : elementoMarcador(m);
-      vivos.set(m.id, { marker: new lib.Marker({ element: el, anchor: m.id === "__borrador" ? "center" : "bottom" }).setLngLat(m.punto).addTo(mapa), clave });
-    }
-  }, [listo, marcadores, borrador]);
+    ;(m.getSource('caminos') as GeoJSONSource).setData(props.caminos as unknown as Parameters<GeoJSONSource["setData"]>[0])
+  }, [listo, props.caminos, props.estados])
 
-  // Encuadre: una vez por clave, sobre las líneas dibujadas.
-  const encuadrado = useRef("");
   useEffect(() => {
-    const mapa = mapaRef.current;
-    const lib = libRef.current;
-    if (!listo || !mapa || !lib || !encuadre || encuadrado.current === encuadre) return;
-    const coords = [rutaNormal, rutaAlternativa, recorrido].flatMap((l) => l ?? []);
-    if (coords.length < 2) return;
-    const caja = new lib.LngLatBounds(coords[0], coords[0]);
-    for (const c of coords) caja.extend(c);
-    const ancho = typeof window !== "undefined" && window.innerWidth >= 720;
-    mapa.fitBounds(caja, {
-      padding: ancho ? { top: 70, bottom: 50, left: 420, right: 60 } : { top: 70, bottom: 260, left: 30, right: 30 },
-      duration: 700,
-      maxZoom: 13,
-    });
-    encuadrado.current = encuadre;
-  }, [listo, encuadre, rutaNormal, rutaAlternativa, recorrido]);
+    const m = mapa.current
+    if (!listo || !m) return
+    ;(m.getSource('ruta-normal') as GeoJSONSource).setData(lineas(props.rutaNormal ? [props.rutaNormal] : []))
+    ;(m.getSource('ruta-alt') as GeoJSONSource).setData(lineas(props.rutaAlternativa ? [props.rutaAlternativa] : []))
+    ;(m.getSource('recorrido') as GeoJSONSource).setData(lineas(props.recorrido ?? []))
+  }, [listo, props.rutaNormal, props.rutaAlternativa, props.recorrido])
 
-  // Mientras se calcula, las rutas se atenúan al 30 %.
   useEffect(() => {
-    const mapa = mapaRef.current;
-    if (!listo || !mapa) return;
-    for (const capa of CAPAS_RUTA) {
-      mapa.setPaintProperty(capa, "line-opacity", OPACIDAD_RUTA[capa] * (calculando ? 0.3 : 1));
+    const m = mapa.current
+    if (!listo || !m) return
+    ;(m.getSource('cortes') as GeoJSONSource).setData(puntos(props.cortes.map((c) => c.centro)))
+  }, [listo, props.cortes])
+
+  useEffect(() => {
+    const m = mapa.current
+    if (!listo || !m) return
+    ;(m.getSource('pins') as GeoJSONSource).setData(
+      puntos(props.pins.map((p) => ({ lng: p.lon, lat: p.lat, props: { id: p.id, tipo: p.tipo } }))),
+    )
+  }, [listo, props.pins])
+
+  // Campo, acopio y paradas del flete, como marcadores DOM.
+  useEffect(() => {
+    const m = mapa.current
+    if (!listo || !m) return
+    for (const mk of marcadores.current) mk.remove()
+    marcadores.current = props.marcadores.map((d) => {
+      const el = document.createElement('div')
+      el.className = `marcador marcador-${d.tipo}`
+      el.title = d.etiqueta
+      const letra = document.createElement('span')
+      letra.textContent = d.tipo === 'campo' ? '' : d.tipo === 'acopio' ? '' : d.tipo
+      el.appendChild(letra)
+      const etiqueta = document.createElement('em')
+      etiqueta.textContent = d.etiqueta
+      el.appendChild(etiqueta)
+      return new Marker({ element: el, anchor: 'center' }).setLngLat([d.lng, d.lat]).addTo(m)
+    })
+  }, [listo, props.marcadores])
+
+  useEffect(() => {
+    const m = mapa.current
+    if (!listo || !m) return
+    borrador.current?.remove()
+    borrador.current = null
+    if (props.borrador) {
+      const el = document.createElement('div')
+      el.className = 'marcador-borrador'
+      borrador.current = new Marker({ element: el }).setLngLat([props.borrador.lng, props.borrador.lat]).addTo(m)
     }
-  }, [listo, calculando]);
+  }, [listo, props.borrador])
+
+  // Encuadrar lo que se está mostrando.
+  useEffect(() => {
+    const m = mapa.current
+    if (!listo || !m || !props.encuadre) return
+    const ls = [props.rutaAlternativa, props.rutaNormal, ...(props.recorrido ?? [])].filter(Boolean) as Linea[]
+    const coords = ls.flat()
+    if (coords.length < 2) return
+    const b = new LngLatBounds(coords[0], coords[0])
+    for (const c of coords) b.extend(c)
+    const ancho = window.innerWidth
+    const padding = ancho > 900 ? { top: 80, bottom: 60, left: 440, right: 60 } : { top: 70, bottom: Math.round(window.innerHeight * 0.48), left: 30, right: 30 }
+    m.fitBounds(b, { padding, duration: 700, maxZoom: 13 })
+    // Solo cuando cambia la clave de encuadre, no en cada repintado.
+  }, [listo, props.encuadre])
+
+  // Mientras se calcula, las rutas que están son las viejas: se atenúan.
+  useEffect(() => {
+    const m = mapa.current
+    if (!listo || !m) return
+    const f = props.calculando ? 0.3 : 1
+    m.setPaintProperty('ruta-normal', 'line-opacity', 0.55 * f)
+    for (const capa of ['ruta-alt', 'ruta-alt-borde', 'recorrido', 'recorrido-borde']) m.setPaintProperty(capa, 'line-opacity', f)
+  }, [listo, props.calculando])
 
   return (
-    <div className={`mapa mapa-modo-${modo}`}>
-      <div ref={contenedor} className="mapa-lienzo" aria-label="Mapa de transitabilidad de los caminos" role="region" />
-      <div className={`mapa-velo${calculando ? " visible" : ""}`} aria-hidden="true" />
-      {calculando && (
+    <div className={`mapa modo-${props.modo}`}>
+      <div ref={contenedor} className="mapa-lienzo" />
+      {/* Oscurece solo el mapa mientras se calcula; el panel y la barra quedan por encima. */}
+      <div className={`mapa-velo ${props.calculando ? 'visible' : ''}`} aria-hidden="true" />
+      {props.calculando && (
         <div className="mapa-calculando" role="status" aria-live="polite">
           <span className="girador" aria-hidden="true" />
-          {calculando}
+          {props.calculando}
         </div>
       )}
+      {error && <div className="mapa-error">El mapa base no cargó: {error}</div>}
     </div>
-  );
+  )
 }

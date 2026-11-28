@@ -42,7 +42,9 @@ describe("solapes", () => {
     expect(s[0].tramoId).toBe(7);
     expect(s[0].largoM).toBeGreaterThan(480);
     expect(s[0].largoM).toBeLessThan(520);
-    expect(s[0].desdeM).toBeCloseTo(600, -1);
+    // Las muestras se toman en la mitad de cada paso de 10 m.
+    expect(s[0].desdeM).toBeGreaterThan(595);
+    expect(s[0].desdeM).toBeLessThan(615);
     expect(s[0].puntos.length).toBeGreaterThanOrEqual(4);
   });
 
@@ -69,8 +71,10 @@ describe("solapes", () => {
     const tierra = tramo(11, recta(800, 2000, 5));
     const medidos = preferirPavimento(solapes(ruta, [asfalto, tierra]), (id) => id === 10, ruta);
     const barro = medidos.find((s) => s.tramoId === 11)!;
-    expect(barro.desdeM).toBeGreaterThan(1000);
+    // Se descuenta lo que corre junto al asfalto (800 a 1.020 m) y quedan los puntos de después.
     expect(barro.largoM).toBeGreaterThan(900);
+    expect(barro.largoM).toBeLessThan(1050);
+    expect(barro.puntos.every((q) => ruta.ubicar(q).pos > 1000)).toBe(true);
   });
 });
 
@@ -78,7 +82,7 @@ describe("extremos y cortes", () => {
   const ruta = new LineaIndexada(recta(0, 3000));
   // Cruces de ejemplo: uno a 10 m del origen (demasiado cerca), otro a 300 m,
   // uno a 2 km del camino (no cuenta) y otro a 2.700 m.
-  const nodos = [p(10), p(300), p(1500, 2000), p(2700)];
+  const nodos = [p(10), p(300), p(1500, 2000), p(2700)].map(([lng, lat]) => aXY(lng, lat));
   const e = extremos(ruta, nodos);
 
   it("la salida termina en el primer cruce a 25 m o más, y la llegada en el último", () => {
@@ -98,8 +102,9 @@ describe("extremos y cortes", () => {
     expect(enExtremos(enSalida, e)).toBeCloseTo(290, 0);
     const largo = solapeEn(ruta, 1, 0, 2000);
     const c = cortable(largo, ruta, e)!;
-    expect(c.desdeM).toBeCloseTo(360, 0);
-    expect(c.hastaM).toBe(2000);
+    // Se descuentan los 300 m de la salida y solo quedan puntos a más de 60 m de ella.
+    expect(c.largoM).toBeCloseTo(1700, 0);
+    expect(c.puntos.every((q) => ruta.ubicar(q).pos > 360)).toBe(true);
   });
 
   it("un solape largo da un corte cada ~900 m", () => {

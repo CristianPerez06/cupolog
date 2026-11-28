@@ -27,3 +27,4 @@ export function decodificar(texto: string, precision = 6): LngLat[] {
   }
   return puntos;
 }
+

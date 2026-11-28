@@ -29,7 +29,8 @@ export type OpcionesRuteo = {
 export type Pierna = { km: number; minutos: number; linea: LngLat[] };
 export type RutaLeida = Pierna & { piernas: Pierna[] };
 
-const a6 = (n: number) => Math.round(n * 1e6) / 1e6;
+// Con +toFixed, para que el cuerpo (y la clave del respaldo) sea siempre el mismo.
+const a6 = (n: number) => +n.toFixed(6);
 const ubicacion = ([lng, lat]: LngLat) => ({ lat: a6(lat), lon: a6(lng) });
 
 type Comunes = {
@@ -58,9 +59,11 @@ function comunes(opciones: OpcionesRuteo): Comunes {
 export function cuerpoRuta(puntos: LngLat[], opciones: OpcionesRuteo = {}) {
   const ultimo = puntos.length - 1;
   return {
+    // Sin `type`, Valhalla toma el punto como "break". Se manda solo "through":
+    // el cuerpo es la clave del respaldo y tiene que armarse siempre igual.
     locations: puntos.map((p, i) => ({
       ...ubicacion(p),
-      type: opciones.dePaso && i > 0 && i < ultimo ? "through" : "break",
+      ...(opciones.dePaso && i > 0 && i < ultimo ? { type: "through" as const } : {}),
     })),
     ...comunes(opciones),
     units: "kilometers",

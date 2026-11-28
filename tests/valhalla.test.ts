@@ -14,8 +14,9 @@ describe("cuerpoRuta", () => {
   });
 
   it("con dePaso, el segundo y el tercer punto van con through", () => {
-    expect(cuerpoRuta(P, { dePaso: true }).locations.map((l) => l.type)).toEqual(["break", "through", "through", "break"]);
-    expect(cuerpoRuta(P).locations.map((l) => l.type)).toEqual(["break", "break", "break", "break"]);
+    // Sin type, Valhalla los toma como "break".
+    expect(cuerpoRuta(P, { dePaso: true }).locations.map((l) => ("type" in l ? l.type : undefined))).toEqual([undefined, "through", "through", undefined]);
+    expect(cuerpoRuta(P).locations.every((l) => !("type" in l))).toBe(true);
   });
 
   it("manda exclusiones y puntos excluidos con 6 decimales", () => {

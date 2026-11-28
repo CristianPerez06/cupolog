@@ -24,8 +24,8 @@ describe("excluir", () => {
     expect(anillos(cortes)).toEqual(exclusiones);
   });
 
-  it("perímetro de los triángulos", () => {
-    expect(perimetroKm([rojo(0), pin(0)])).toBeCloseTo(0.18);
+  it("perímetro de todos los cortes, contados como triángulos", () => {
+    expect(perimetroKm([rojo(0), pin(0)])).toBeCloseTo(0.27);
   });
 });
 

@@ -73,10 +73,11 @@ export function bboxDe(coords: LngLat[]): BBox {
 export function triangulo(centro: LngLat, ladoM: number): LngLat[] {
   const [cx, cy] = aXY(centro[0], centro[1]);
   const radio = ladoM / Math.sqrt(3);
-  return [90, 210, 330].map((grados) => {
-    const a = (grados * Math.PI) / 180;
+  // Los vértices entran en el cuerpo del pedido: la cuenta tiene que ser siempre la misma para que la clave del respaldo no cambie.
+  return [0, 1, 2].map((k) => {
+    const a = Math.PI / 2 + (k * 2 * Math.PI) / 3;
     const [lng, lat] = aLngLat([cx + radio * Math.cos(a), cy + radio * Math.sin(a)]);
-    return [Math.round(lng * 1e6) / 1e6, Math.round(lat * 1e6) / 1e6] as LngLat;
+    return [+lng.toFixed(6), +lat.toFixed(6)] as LngLat;
   });
 }
 
@@ -127,7 +128,12 @@ export class LineaIndexada {
   }
 
   ubicar(p: LngLat): Ubicacion {
-    const [px, py] = aXY(p[0], p[1]);
+    return this.ubicarXY(aXY(p[0], p[1]));
+  }
+
+  /** Como `ubicar`, con el punto ya en metros. */
+  ubicarXY([px, py]: XY): Ubicacion {
+    const p = aLngLat([px, py]);
     const cx = Math.floor(px / this.celdaM);
     const cy = Math.floor(py / this.celdaM);
     const vistos = new Set<number>();
@@ -205,128 +211,112 @@ export type Solape = {
 };
 
 /** Tramo mínimo para medir solapes (lo que usa de un Tramo). */
-export type TramoMedible = { props: { id: number }; coords: LngLat[]; bbox: BBox };
+export type TramoMedible = { props: { id: number; clase?: string }; coords: LngLat[]; bbox: BBox };
 
-const PASO_MUESTRA_M = 10;
+/** Cada cuántos metros se muestrea un tramo para compararlo con la ruta. */
+const PASO_M = 10;
 const PASO_PUNTOS_M = 100;
 
-/** Solape entre `desdeM` y `hastaM` de la ruta, con su centro y puntos sobre la ruta. */
+/**
+ * Solape entre `desdeM` y `hastaM` de la ruta, con su centro y puntos sobre la
+ * ruta. Útil para armar casos de prueba; `solapes` los arma sobre el tramo.
+ */
 export function solapeEn(ruta: LineaIndexada, tramoId: number, desdeM: number, hastaM: number): Solape {
   const largoM = hastaM - desdeM;
   const n = Math.max(1, Math.round(largoM / PASO_PUNTOS_M));
   const puntos: LngLat[] = [];
-  for (let i = 0; i < n; i++) puntos.push(ruta.puntoEn(desdeM + ((i + 0.5) * largoM) / n));
+  for (let i = 0; i <= n; i++) puntos.push(ruta.puntoEn(desdeM + (i * largoM) / n));
   return { tramoId, largoM, centro: ruta.puntoEn((desdeM + hastaM) / 2), puntos, desdeM, hastaM };
 }
 
-/** Muestras de una línea cada `paso` metros, con su distancia recorrida. */
-function muestrear(coords: LngLat[], paso: number): { p: LngLat; m: number }[] {
-  const xy = coords.map(([lng, lat]) => aXY(lng, lat));
-  const muestras: { p: LngLat; m: number }[] = [{ p: coords[0], m: 0 }];
-  let recorrido = 0;
-  let proxima = paso;
-  for (let i = 1; i < xy.length; i++) {
-    const [ax, ay] = xy[i - 1];
-    const [bx, by] = xy[i];
-    const largo = Math.hypot(bx - ax, by - ay);
-    while (proxima <= recorrido + largo) {
-      const t = (proxima - recorrido) / largo;
-      muestras.push({ p: aLngLat([ax + t * (bx - ax), ay + t * (by - ay)]), m: proxima });
-      proxima += paso;
-    }
-    recorrido += largo;
-  }
-  if (recorrido - muestras[muestras.length - 1].m > 1) muestras.push({ p: coords[coords.length - 1], m: recorrido });
-  return muestras;
-}
-
 /**
- * Partes de los tramos que recorre la ruta: corridas de muestras (cada 10 m)
- * a `toleranciaM` o menos de la ruta, de `minimoM` o más.
+ * Las partes de cada tramo que la ruta recorre, no solo cruza. Se muestrea el
+ * tramo cada 10 m y se marcan las muestras a `toleranciaM` o menos de la ruta.
+ * Una corrida de muestras seguidas es una parte recorrida; las de menos de
+ * `minimoM` son cruces en una esquina y se descartan, porque cortarlas
+ * cortaría también el camino que se cruza. Al final se saca la tierra que
+ * corre paralela a un asfalto recorrido (preferirPavimento).
+ *
+ * El largo y los puntos son del tramo; `desdeM` y `hastaM`, de la ruta.
+ * Los ids de los tramos son su índice en `tramos`.
  */
 export function solapes(
   ruta: LineaIndexada,
   tramos: TramoMedible[],
   { toleranciaM = 15, minimoM = 60 }: { toleranciaM?: number; minimoM?: number } = {},
 ): Solape[] {
-  const resultado: Solape[] = [];
-  if (ruta.linea.length < 2) return resultado;
-  const margen = 0.001;
   const [ro, rs, re, rn] = ruta.bbox;
-  for (const tramo of tramos) {
-    const [o, s, e, n] = tramo.bbox;
+  const margen = 0.001;
+  const lista: Solape[] = [];
+  if (ruta.linea.length < 2) return lista;
+  for (const t of tramos) {
+    const [o, s, e, n] = t.bbox;
     // Sin estos dos filtros, con ~21.700 tramos tardaba 200 ms.
-    if (o > re + margen || e < ro - margen || s > rn + margen || n < rs - margen) continue;
-    if (!ruta.cerca(tramo.bbox)) continue;
-
-    let corrida: { m: number; pos: number }[] = [];
+    if (e < ro - margen || o > re + margen || n < rs - margen || s > rn + margen) continue;
+    if (!ruta.cerca(t.bbox)) continue;
+    let corrida: XY[] = [];
     const cerrar = () => {
-      if (corrida.length > 1 && corrida[corrida.length - 1].m - corrida[0].m >= minimoM) {
-        const posiciones = corrida.map((c) => c.pos);
-        resultado.push(solapeEn(ruta, tramo.props.id, Math.min(...posiciones), Math.max(...posiciones)));
+      const largo = corrida.length * PASO_M;
+      if (largo >= minimoM) {
+        const puntos: LngLat[] = [];
+        for (let i = 0; i < corrida.length; i += 10) puntos.push(aLngLat(corrida[i]));
+        puntos.push(aLngLat(corrida[corrida.length - 1]));
+        const p0 = ruta.ubicarXY(corrida[0]).pos;
+        const p1 = ruta.ubicarXY(corrida[corrida.length - 1]).pos;
+        lista.push({
+          tramoId: t.props.id,
+          largoM: largo,
+          centro: aLngLat(corrida[Math.floor(corrida.length / 2)]),
+          puntos,
+          desdeM: Math.min(p0, p1),
+          hastaM: Math.max(p0, p1),
+        });
       }
       corrida = [];
     };
-    for (const { p, m } of muestrear(tramo.coords, PASO_MUESTRA_M)) {
-      const u = ruta.ubicar(p);
-      if (u.dist <= toleranciaM) corrida.push({ m, pos: u.pos });
-      else cerrar();
+    for (let i = 1; i < t.coords.length; i++) {
+      const a = aXY(t.coords[i - 1][0], t.coords[i - 1][1]);
+      const b = aXY(t.coords[i][0], t.coords[i][1]);
+      const largo = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const pasos = Math.max(1, Math.round(largo / PASO_M));
+      for (let k = 0; k < pasos; k++) {
+        const f = (k + 0.5) / pasos;
+        const p: XY = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+        if (ruta.ubicarXY(p).dist <= toleranciaM) corrida.push(p);
+        else if (corrida.length) cerrar();
+      }
     }
-    cerrar();
+    if (corrida.length) cerrar();
   }
-  return resultado;
-}
-
-/** Une intervalos que se tocan o están a `tolerancia` o menos. */
-function unir(intervalos: [number, number][], tolerancia: number): [number, number][] {
-  const ordenados = [...intervalos].sort((a, b) => a[0] - b[0]);
-  const unidos: [number, number][] = [];
-  for (const [d, h] of ordenados) {
-    const ultimo = unidos[unidos.length - 1];
-    if (ultimo && d <= ultimo[1] + tolerancia) ultimo[1] = Math.max(ultimo[1], h);
-    else unidos.push([d, h]);
-  }
-  return unidos;
+  return preferirPavimento(lista, (id) => tramos[id]?.props.clase === "pavimento", ruta);
 }
 
 /**
- * Saca de los solapes de tierra lo que la ruta recorre por pavimento: al
- * costado de muchas rutas corre una colectora de tierra a menos de 15 m, y un
- * camión por el asfalto contaba como barro (y el corte en la colectora cortaba
- * la ruta nacional).
+ * Saca de los solapes de tierra lo que la ruta hace por un camino pavimentado
+ * paralelo. Al costado de muchas rutas corre una colectora de tierra a menos
+ * de 15 m: sin esto, un camión por el asfalto contaba como barro, y el corte
+ * que se ponía en la colectora cortaba la ruta nacional.
  */
-export function preferirPavimento(
-  lista: Solape[],
-  esPavimento: (tramoId: number) => boolean,
-  ruta: LineaIndexada,
-  { toleranciaM = 20, minimoM = 60 }: { toleranciaM?: number; minimoM?: number } = {},
-): Solape[] {
-  const pavimento = unir(
-    lista.filter((s) => esPavimento(s.tramoId)).map((s) => [s.desdeM, s.hastaM] as [number, number]),
-    toleranciaM,
-  ).map(([d, h]) => [d - toleranciaM, h + toleranciaM] as [number, number]);
-  const resultado: Solape[] = [];
-  for (const s of lista) {
-    if (esPavimento(s.tramoId)) {
-      resultado.push(s);
-      continue;
-    }
-    // Restar los intervalos de pavimento.
-    let partes: [number, number][] = [[s.desdeM, s.hastaM]];
-    for (const [pd, ph] of pavimento) {
-      partes = partes.flatMap(([d, h]): [number, number][] => {
-        if (ph <= d || pd >= h) return [[d, h]];
-        const quedan: [number, number][] = [];
-        if (pd > d) quedan.push([d, pd]);
-        if (ph < h) quedan.push([ph, h]);
-        return quedan;
-      });
-    }
-    if (partes.length === 1 && partes[0][0] === s.desdeM && partes[0][1] === s.hastaM) {
-      resultado.push(s);
-      continue;
-    }
-    for (const [d, h] of partes) if (h - d >= minimoM) resultado.push(solapeEn(ruta, s.tramoId, d, h));
+export function preferirPavimento(lista: Solape[], esPavimento: (tramoId: number) => boolean, ruta: LineaIndexada): Solape[] {
+  const tramosPav = lista
+    .filter((s) => esPavimento(s.tramoId))
+    .map((s) => [s.desdeM, s.hastaM] as [number, number])
+    .sort((a, b) => a[0] - b[0]);
+  if (!tramosPav.length) return lista;
+  const pav: [number, number][] = [];
+  for (const [a, b] of tramosPav) {
+    const ultimo = pav[pav.length - 1];
+    if (ultimo && a <= ultimo[1] + 20) ultimo[1] = Math.max(ultimo[1], b);
+    else pav.push([a, b]);
   }
-  return resultado;
+  const enPavimento = (pos: number) => pav.some(([a, b]) => pos >= a - 20 && pos <= b + 20);
+  return lista.flatMap((s) => {
+    if (esPavimento(s.tramoId)) return [s];
+    const cubierto = pav.reduce((t, [a, b]) => t + Math.max(0, Math.min(b, s.hastaM) - Math.max(a, s.desdeM)), 0);
+    if (!cubierto) return [s];
+    const largoM = s.largoM - (cubierto * s.largoM) / Math.max(1, s.hastaM - s.desdeM);
+    const puntos = s.puntos.filter((p) => !enPavimento(ruta.ubicar(p).pos));
+    if (largoM < 60 || !puntos.length) return [];
+    return [{ ...s, largoM, puntos, centro: puntos[Math.floor(puntos.length / 2)] }];
+  });
 }

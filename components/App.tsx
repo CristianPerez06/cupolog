@@ -1,423 +1,686 @@
-"use client";
+'use client'
 
-// La pantalla única de Transitar: barra de escenarios, mapa y panel con el
-// resumen de lluvia, las pestañas de herramientas, los reportes y el pie.
-import { useMemo, useState, type KeyboardEvent } from "react";
-import { ACOPIOS, CARGAS, DEMOS, ESCENARIOS, VIAJE, type DemoId } from "@/data/demo";
-import { aTramos, estados as calcularEstados, kmPorEstado, type CaminosGeoJSON } from "@/lib/caminos";
-import { fMm } from "@/lib/cliente/formato";
-import { evaluarPiernas, puntoCardinal } from "@/lib/viento";
-import { useJson } from "@/lib/cliente/useJson";
-import { firmaPins, usePins } from "@/lib/cliente/usePins";
-import { indiceLluvia } from "@/lib/transitabilidad";
-import type { LngLat } from "@/lib/geo";
-import type { Recorrido, ResultadoFlete } from "@/lib/server/flete";
-import type { ResultadoRuta } from "@/lib/server/rutear";
-import type { ArchivoLluvia, ArchivoViento, Campo, Estado, EscenarioId, Pin } from "@/lib/tipos";
-import Mapa, { COLORES, type Marcador, type Modo } from "./Mapa";
-import { AvisoViento } from "./AvisoViento";
-import { FleteVuelta } from "./FleteVuelta";
-import { HojaMarcar, HojaPin, SeccionReportes } from "./Reportes";
-import { RutaAcopio } from "./RutaAcopio";
-import { TarjetaError } from "./Tarjetas";
+import { useCallback, useEffect, useMemo, useState } from 'react'
 
-export type Pestana = "ruta" | "flete";
+import { ACOPIOS, CARGAS, DEMOS, ESCENARIOS, VIAJE, type DemoId } from '@/data/demo'
+import { aTramos, estados as calcularEstados, type CaminosGeoJSON as ColeccionTramos } from '@/lib/caminos'
+import { fArs, fKm, fMas, fMin, fMm } from '@/lib/cliente/formato'
+import { usePins } from '@/lib/cliente/usePins'
+import { useJson } from '@/lib/cliente/useJson'
+import { indiceLluvia } from '@/lib/transitabilidad'
+import { evaluarPiernas, puntoCardinal } from '@/lib/viento'
+import type { AlertaViento, ArchivoLluvia, ArchivoViento, EscenarioId, Estado, Pin, TipoPin } from '@/lib/tipos'
+import type { ResultadoRuta } from '@/lib/server/rutear'
+import type { ResultadoFlete } from '@/lib/server/flete'
 
-type RespuestaViento = { viento: ArchivoViento | null; maxima: { kmh: number; hora: string; direccion: number } | null };
+import { COLORES, Mapa, type Linea, type LngLat, type Marcador } from './Mapa'
+
+type Pestana = 'ruta' | 'flete'
+type Modo = 'normal' | 'pin' | 'campo'
+
+interface Recorrido {
+  km: number
+  minutos: number
+  piernas: Linea[]
+  /** Km y minutos de cada pierna (A→O, O→D, D→B). */
+  tramos?: { km: number; minutos: number }[]
+}
+
+interface RespuestaViento {
+  viento: ArchivoViento | null
+  maxima: { kmh: number; hora: string; direccion: number } | null
+}
 
 /** La hora actual en Argentina, de 0 a 23. */
-function horaActual(): number {
-  const h = new Intl.DateTimeFormat("en-US", { hour: "numeric", hourCycle: "h23", timeZone: "America/Argentina/Buenos_Aires" }).format(new Date());
-  return Number(h) % 24;
+function horaArgentina(): number {
+  const h = new Intl.DateTimeFormat('es-AR', { hour: 'numeric', hourCycle: 'h23', timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date())
+  return Number(h) % 24
 }
 
-function ResumenViento({ pedido }: { pedido: { dato: RespuestaViento | null; cargando: boolean } }) {
-  if (pedido.cargando && !pedido.dato) return <p className="resumen-viento">Cargando el viento…</p>;
-  const m = pedido.dato?.maxima;
-  if (!pedido.dato?.viento || !m) return <p className="resumen-viento">Sin datos de viento</p>;
-  return (
-    <p className="resumen-viento">
-      Ráfaga máxima del día: {Math.round(m.kmh)} km/h a las {Number(m.hora.slice(11, 13))} h, del {puntoCardinal(m.direccion)}
-    </p>
-  );
+/** "a las 15 h", o "mañana a las 3 h" si el índice cae en el segundo día del pronóstico. */
+function aLaHora(viento: ArchivoViento | null, i: number): string {
+  const iso = viento?.horas[i]
+  const h = iso ? Number(iso.slice(11, 13)) : i % 24
+  const otroDia = iso && viento?.horas[0] && iso.slice(0, 10) !== viento.horas[0].slice(0, 10)
+  return `${otroDia ? 'mañana ' : ''}a las ${h} h`
 }
 
-function SelectorHora({ valor, onCambio }: { valor: number; onCambio: (h: number) => void }) {
-  return (
-    <label className="selector-hora">
-      Salgo a las
-      <select value={valor} onChange={(e) => onCambio(Number(e.target.value))}>
-        {Array.from({ length: 24 }, (_, h) => (
-          <option key={h} value={h}>
-            {h} h
-          </option>
-        ))}
-      </select>
-      <span className="nota">para el aviso de viento</span>
-    </label>
-  );
-}
+const PIERNAS = ['la ida a buscar la carga (A → O)', 'el traslado de la carga (O → D)', 'la vuelta a la base (D → B)']
 
-const ETIQUETA_ESTADO: Record<Estado, string> = { verde: "Transitable", amarillo: "Regular", rojo: "Con barro" };
-const ORDEN_ESTADOS: Estado[] = ["verde", "amarillo", "rojo"];
-const KM = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 });
-const UN_DECIMAL = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 1 });
+export function App({ demo = 'realista' }: { demo?: DemoId }) {
+  const [escenario, setEscenario] = useState<EscenarioId>('hoy')
+  const [pestana, setPestana] = useState<Pestana>('ruta')
+  const [modo, setModo] = useState<Modo>('normal')
+  const caso = DEMOS[demo]
+  const [campo, setCampo] = useState<LngLat & { nombre: string }>({ lng: caso.campo.lng, lat: caso.campo.lat, nombre: caso.campo.nombre })
+  const [acopioId, setAcopioId] = useState<string>(caso.acopioId)
+  const [borrador, setBorrador] = useState<LngLat | null>(null)
+  const [tipoPin, setTipoPin] = useState<TipoPin>('cortado')
+  const [notaPin, setNotaPin] = useState('')
+  const [pinElegido, setPinElegido] = useState<Pin | null>(null)
+  const [cargaElegida, setCargaElegida] = useState<string | null>(null)
+  const [interesados, setInteresados] = useState<Set<string>>(new Set())
+  const [verCortes, setVerCortes] = useState(false)
+  const [panelAbierto, setPanelAbierto] = useState(true)
+  const [horaSalida, setHoraSalida] = useState<number>(horaArgentina)
 
-function SelectorEscenario({ valor, onCambio }: { valor: EscenarioId; onCambio: (id: EscenarioId) => void }) {
-  const alTeclear = (e: KeyboardEvent<HTMLDivElement>) => {
-    const paso = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
-    if (!paso) return;
-    e.preventDefault();
-    const i = ESCENARIOS.findIndex((x) => x.id === valor);
-    const siguiente = ESCENARIOS[(i + paso + ESCENARIOS.length) % ESCENARIOS.length];
-    onCambio(siguiente.id);
-    (e.currentTarget.querySelector(`[data-id="${siguiente.id}"]`) as HTMLElement | null)?.focus();
-  };
-  return (
-    <div className="escenarios" role="radiogroup" aria-label="Escenario de lluvia" onKeyDown={alTeclear}>
-      {ESCENARIOS.map((e) => (
-        <button
-          key={e.id}
-          type="button"
-          role="radio"
-          data-id={e.id}
-          aria-checked={valor === e.id}
-          tabIndex={valor === e.id ? 0 : -1}
-          title={e.descripcion}
-          className="escenario"
-          onClick={() => onCambio(e.id)}
-        >
-          <span className="escenario-nombre">{e.nombre}</span>
-          <span className="escenario-fecha">{e.fecha}</span>
-        </button>
-      ))}
-    </div>
-  );
-}
+  const [caminos, setCaminos] = useState<ColeccionTramos | null>(null)
+  useEffect(() => {
+    fetch('/caminos.geojson')
+      .then((r) => r.json())
+      .then((fc: ColeccionTramos) => setCaminos(fc))
+  }, [])
+  const tramos = useMemo(() => (caminos ? aTramos(caminos) : null), [caminos])
 
-function ResumenLluvia({ lluvia }: { lluvia: ArchivoLluvia | null }) {
-  if (!lluvia) return <p className="resumen-lluvia">Cargando la lluvia…</p>;
-  const centro = lluvia.celdas.r2c2;
-  if (!centro) return <p className="resumen-lluvia">Sin datos de lluvia de hoy: se muestra seco</p>;
-  const [anteayer, ayer, hoy] = centro;
-  return (
-    <p className="resumen-lluvia" title="Lluvia de anteayer · ayer · hoy en el centro del departamento">
-      Centro del depto.: {fMm(anteayer)} · {fMm(ayer)} · {fMm(hoy)}{" "}
-      <span className="indice">(índice {UN_DECIMAL.format(indiceLluvia(centro))} mm)</span>
-    </p>
-  );
-}
+  const { pins, crear, borrar, borrarTodos } = usePins()
+  const firmaPins = pins.map((p) => `${p.id}:${p.tipo}`).join(',')
 
-function BarraKm({ km }: { km: Record<Estado, number> | null }) {
-  const total = km ? km.verde + km.amarillo + km.rojo : 0;
-  return (
-    <div className="resumen-km">
-      <div
-        className="barra-km"
-        role="img"
-        aria-label={
-          km ? ORDEN_ESTADOS.map((e) => `${ETIQUETA_ESTADO[e]}: ${KM.format(km[e])} km`).join(", ") : "Calculando km por estado"
-        }
-      >
-        {km && total > 0
-          ? ORDEN_ESTADOS.map((e) => <span key={e} style={{ flexGrow: km[e], background: COLORES[e] }} />)
-          : <span className="barra-vacia" />}
-      </div>
-      <ul className="leyenda">
-        {ORDEN_ESTADOS.map((e) => (
-          <li key={e}>
-            <span className="leyenda-color" style={{ background: COLORES[e] }} />
-            {ETIQUETA_ESTADO[e]} <strong>{km ? `${KM.format(km[e])} km` : "…"}</strong>
-          </li>
-        ))}
-      </ul>
-      <p className="nota">Km de caminos de tierra y ripio. El asfalto no cambia con la lluvia.</p>
-    </div>
-  );
-}
+  const lluvia = useJson<ArchivoLluvia>(`/api/lluvia?escenario=${escenario}`, undefined, [])
+  const lluviaActual = lluvia.dato
+  const viento = useJson<RespuestaViento>(`/api/viento?escenario=${escenario}`, undefined, [])
+  const vientoActual = viento.dato?.viento ?? null
 
-export default function App({ demo = "realista" }: { demo?: DemoId }) {
-  const [escenario, setEscenario] = useState<EscenarioId>("hoy");
-  const [pestana, setPestana] = useState<Pestana>("ruta");
-  const [modo, setModo] = useState<Modo>("normal");
-  const [campo, setCampo] = useState<Campo>(DEMOS[demo].campo);
-  const [acopioId, setAcopioId] = useState<string>(DEMOS[demo].acopioId);
-  const [borrador, setBorrador] = useState<LngLat | null>(null);
-  const [pinAbierto, setPinAbierto] = useState<Pin | null>(null);
-  const [cargaId, setCargaId] = useState<string | null>(null);
-  // Hora de salida para el viento: por defecto la actual; en un escenario, esa hora del día del escenario.
-  const [horaSalida, setHoraSalida] = useState(horaActual);
-  // "Me interesa" queda solo en este navegador.
-  const [interesadas, setInteresadas] = useState<Set<string>>(() => new Set());
+  const estados: Estado[] | null = useMemo(
+    () => (tramos && lluviaActual ? calcularEstados(tramos, lluviaActual, pins) : null),
+    [tramos, lluviaActual, pins],
+  )
 
-  const { pins, crear, borrar, borrarTodos } = usePins();
-  const firma = firmaPins(pins);
-  const [verCortes, setVerCortes] = useState(false);
-  const [panelAbierto, setPanelAbierto] = useState(true);
+  const resumen = useMemo(() => {
+    if (!tramos || !estados) return null
+    const km = { verde: 0, amarillo: 0, rojo: 0 }
+    for (const t of tramos) if (t.props.clase !== 'pavimento') km[estados[t.props.id]] += t.props.km
+    return km
+  }, [tramos, estados])
 
-  const red = useJson<CaminosGeoJSON>("/caminos.geojson");
-  const lluvia = useJson<ArchivoLluvia>(`/api/lluvia?escenario=${escenario}`);
-  const viento = useJson<RespuestaViento>(`/api/viento?escenario=${escenario}`);
-  const datosViento = viento.dato?.viento ?? null;
-
-  const tramos = useMemo(() => (red.dato ? aTramos(red.dato) : null), [red.dato]);
-  const estados = useMemo(
-    () => (tramos && lluvia.dato ? calcularEstados(tramos, lluvia.dato, pins) : null),
-    [tramos, lluvia.dato, pins],
-  );
-  const km = useMemo(() => (tramos && estados ? kmPorEstado(tramos, estados) : null), [tramos, estados]);
-
-  // Solo se calcula lo de la pestaña abierta.
+  const acopio = ACOPIOS.find((a) => a.id === acopioId)!
   const ruta = useJson<ResultadoRuta>(
-    pestana === "ruta" ? "/api/ruta" : null,
+    pestana === 'ruta' ? '/api/ruta' : null,
     { escenario, origen: { lat: campo.lat, lng: campo.lng }, acopioId },
-    // Los pins los lee el servidor; la firma hace que se recalcule cuando cambian.
-    [escenario, campo.lat, campo.lng, acopioId, firma],
-  );
-  const rutaOk = pestana === "ruta" && ruta.dato?.tipo === "ok" ? ruta.dato : null;
+    [escenario, campo.lat, campo.lng, acopioId, firmaPins],
+  )
+  const flete = useJson<ResultadoFlete | { tipo: 'error'; detalle: string }>(
+    pestana === 'flete' ? '/api/flete' : null,
+    { escenario },
+    [escenario, firmaPins],
+  )
+  const recorrido = useJson<Recorrido>(
+    pestana === 'flete' && cargaElegida ? '/api/flete/recorrido' : null,
+    { escenario, cargaId: cargaElegida },
+    [escenario, cargaElegida, firmaPins],
+  )
 
-  const flete = useJson<ResultadoFlete>(pestana === "flete" ? "/api/flete" : null, { escenario }, [escenario, firma]);
-  const fleteOk = pestana === "flete" && flete.dato?.tipo === "ok" ? flete.dato : null;
-  const recorrido = useJson<Recorrido | { tipo: "error"; detalle: string }>(
-    pestana === "flete" && cargaId && fleteOk ? "/api/flete/recorrido" : null,
-    { escenario, cargaId },
-    [escenario, cargaId, firma, !!fleteOk],
-  );
-  const recorridoOk = pestana === "flete" && cargaId && recorrido.dato?.tipo === "ok" ? recorrido.dato : null;
-  const lineaRecorrido = useMemo(
-    () => recorridoOk?.piernas.flatMap((p, i) => (i === 0 ? p : p.slice(1))) ?? null,
-    [recorridoOk],
-  );
-  const cargaElegida = CARGAS.find((c) => c.id === cargaId) ?? null;
-  const acopioViaje = ACOPIOS.find((a) => a.id === VIAJE.desde_acopio_id)!;
+  const onClickMapa = useCallback(
+    (p: LngLat) => {
+      setPinElegido(null)
+      if (modo === 'pin') setBorrador(p)
+      else if (modo === 'campo') {
+        setCampo({ ...p, nombre: 'Campo elegido en el mapa' })
+        setModo('normal')
+      }
+    },
+    [modo],
+  )
 
-  // Alertas de viento: se calculan acá, sobre lo que ya llegó, así cambiar la hora no vuelve a rutear.
-  const alertaRuta = useMemo(() => {
-    if (!rutaOk) return null;
-    const elegida = rutaOk.alternativa ?? rutaOk.normal;
-    // Ruta al acopio: el camión va cargado.
-    return evaluarPiernas([{ linea: elegida.linea, minutos: elegida.minutos, vacio: false }], datosViento, horaSalida);
-  }, [rutaOk, datosViento, horaSalida]);
-  const alertaRecorrido = useMemo(() => {
-    if (!recorridoOk) return null;
-    // Flete: vacío de A a O, cargado de O a D y vacío de D a B.
-    const piernas = recorridoOk.piernas.map((linea, i) => ({ linea, minutos: recorridoOk.tramos[i]?.minutos ?? 0, vacio: i !== 1 }));
-    return evaluarPiernas(piernas, datosViento, horaSalida);
-  }, [recorridoOk, datosViento, horaSalida]);
-  const acopio = ACOPIOS.find((a) => a.id === acopioId)!;
+  const guardarPin = async () => {
+    if (!borrador) return
+    await crear([borrador.lng, borrador.lat], tipoPin, notaPin.trim())
+    setBorrador(null)
+    setNotaPin('')
+    setModo('normal')
+  }
 
-  const marcadores = useMemo<Marcador[]>(
-    () =>
-      pestana === "ruta"
-        ? [
-            { id: "campo", tipo: "campo", punto: [campo.lng, campo.lat], etiqueta: campo.nombre },
-            { id: "acopio", tipo: "acopio", punto: [acopio.lon, acopio.lat], etiqueta: acopio.nombre },
-          ]
-        : [
-            { id: "A", tipo: "A", punto: [acopioViaje.lon, acopioViaje.lat], etiqueta: acopioViaje.nombre },
-            ...(cargaElegida
-              ? ([
-                  { id: "O", tipo: "O", punto: [cargaElegida.origen_lon, cargaElegida.origen_lat], etiqueta: cargaElegida.origen_nombre },
-                  { id: "D", tipo: "D", punto: [cargaElegida.destino_lon, cargaElegida.destino_lat], etiqueta: cargaElegida.destino_nombre },
-                ] as Marcador[])
-              : []),
-            { id: "B", tipo: "B", punto: [VIAJE.hasta_lon, VIAJE.hasta_lat], etiqueta: VIAJE.hasta_nombre },
-          ],
-    [pestana, campo, acopio, acopioViaje, cargaElegida],
-  );
-  const cortes = useMemo(
-    () => (!verCortes ? [] : rutaOk ? rutaOk.cortes : fleteOk ? fleteOk.cortes : []),
-    [verCortes, rutaOk, fleteOk],
-  );
-  // Con alternativa, la de siempre va gris punteada; sin alternativa, la de siempre es la ruta.
-  const rutaNormal = rutaOk?.alternativa ? rutaOk.normal.linea : null;
-  const rutaAlternativa = rutaOk ? (rutaOk.alternativa ?? rutaOk.normal).linea : null;
-  const encuadre =
-    pestana === "ruta"
-      ? rutaOk && !ruta.cargando ? `ruta|${escenario}|${campo.lat},${campo.lng}|${acopioId}|${!!rutaOk.alternativa}` : ""
-      : recorridoOk && !recorrido.cargando ? `flete|${cargaId}|${escenario}` : "";
+  // Lo que se dibuja según la pestaña.
+  const r = pestana === 'ruta' && ruta.dato?.tipo === 'ok' ? ruta.dato : null
+  const f = pestana === 'flete' && flete.dato?.tipo === 'ok' ? flete.dato : null
+  const carga = CARGAS.find((c) => c.id === cargaElegida) ?? null
+  const puerto = ACOPIOS.find((a) => a.id === VIAJE.desde_acopio_id)!
 
-  const onClickMapa = (punto: LngLat) => {
-    if (modo === "campo") {
-      setCampo({ nombre: "Campo elegido en el mapa", lng: punto[0], lat: punto[1] });
-      setModo("normal");
-    } else if (modo === "pin") {
-      // El punto ya viene pegado al camino más cercano (Mapa lo imanta).
-      setBorrador(punto);
+  const marcadores: Marcador[] = useMemo(() => {
+    if (pestana === 'ruta') {
+      return [
+        { id: 'campo', tipo: 'campo', lng: campo.lng, lat: campo.lat, etiqueta: campo.nombre },
+        { id: 'acopio', tipo: 'acopio', lng: acopio.lon, lat: acopio.lat, etiqueta: acopio.nombre },
+      ]
     }
-  };
+    const ms: Marcador[] = [
+      { id: 'A', tipo: 'A', lng: puerto.lon, lat: puerto.lat, etiqueta: puerto.nombre },
+      { id: 'B', tipo: 'B', lng: VIAJE.hasta_lon, lat: VIAJE.hasta_lat, etiqueta: VIAJE.hasta_nombre },
+    ]
+    if (carga) {
+      ms.push({ id: 'O', tipo: 'O', lng: carga.origen_lon, lat: carga.origen_lat, etiqueta: carga.origen_nombre })
+      ms.push({ id: 'D', tipo: 'D', lng: carga.destino_lon, lat: carga.destino_lat, etiqueta: carga.destino_nombre })
+    }
+    return ms
+  }, [pestana, campo, acopio, puerto, carga])
 
-  const terminarMarcado = () => {
-    setBorrador(null);
-    setModo("normal");
-  };
+  const cortes = (verCortes ? (pestana === 'ruta' ? r?.cortes ?? [] : f?.cortes ?? []) : []).map((c) => ({ centro: { lng: c.centro[0], lat: c.centro[1] } }))
+  const rutaNormal = r ? r.normal.linea : null
+  const rutaAlt = r?.alternativa ? r.alternativa.linea : null
+  const recorridoLineas = pestana === 'flete' && cargaElegida ? recorrido.dato?.piernas ?? null : null
+  const encuadre =
+    pestana === 'ruta'
+      ? r
+        ? `ruta|${escenario}|${campo.lat}|${acopioId}|${r.alternativa ? 1 : 0}`
+        : ''
+      : recorridoLineas
+        ? `flete|${cargaElegida}|${escenario}`
+        : ''
 
-  const calculandoMapa =
-    pestana === "ruta" && ruta.cargando
-      ? "Calculando ruta…"
-      : pestana === "flete" && flete.cargando
-        ? "Calculando desvíos…"
-        : pestana === "flete" && recorrido.cargando
-          ? "Calculando ruta…"
-          : red.cargando
-        ? "Cargando caminos…"
-        : lluvia.cargando
-          ? "Cargando lluvia…"
-          : null;
+  // El viento se evalúa acá, sobre la ruta que ya llegó: cambiar la hora no vuelve a rutear.
+  const alertaRuta: AlertaViento | null = useMemo(() => {
+    if (!r || viento.cargando) return null
+    const elegida = r.alternativa ?? r.normal
+    // A la ruta al acopio se va cargado: es sacar la cosecha.
+    return evaluarPiernas([{ linea: elegida.linea, minutos: elegida.minutos, vacio: false }], vientoActual, horaSalida)
+  }, [r, vientoActual, viento.cargando, horaSalida])
+
+  const rec = cargaElegida ? recorrido.dato : null
+  const alertaRecorrido: AlertaViento | null = useMemo(() => {
+    if (!rec || viento.cargando) return null
+    // A → O vacío, O → D cargado, D → B vacío.
+    const piernas = rec.piernas.map((linea, i) => ({ linea, minutos: rec.tramos?.[i]?.minutos ?? rec.minutos / rec.piernas.length, vacio: i !== 1 }))
+    return evaluarPiernas(piernas, vientoActual, horaSalida)
+  }, [rec, vientoActual, viento.cargando, horaSalida])
+
+  const maxima = viento.dato?.maxima ?? null
+  const centro = lluviaActual?.celdas.r2c2
+  const escenarioActual = ESCENARIOS.find((e) => e.id === escenario)!
 
   return (
     <div className="app">
+      <Mapa
+        caminos={caminos}
+        estados={estados}
+        rutaNormal={rutaNormal}
+        rutaAlternativa={rutaAlt}
+        recorrido={recorridoLineas}
+        cortes={cortes}
+        pins={pins}
+        marcadores={marcadores}
+        borrador={borrador}
+        modo={modo}
+        encuadre={encuadre}
+        calculando={
+          pestana === 'ruta' && ruta.cargando
+            ? 'Calculando ruta…'
+            : pestana === 'flete' && (flete.cargando || recorrido.cargando)
+              ? 'Calculando desvíos…'
+              : null
+        }
+        onClickMapa={onClickMapa}
+        onClickPin={setPinElegido}
+      />
+
       <header className="barra">
         <div className="marca">
-          <span className="marca-nombre">Transitar</span>
-          <span className="marca-lema">¿Llego hoy al acopio?</span>
+          <strong>Transitar</strong>
+          <span>¿Llego hoy al acopio? · Depto. San Lorenzo</span>
         </div>
-        <SelectorEscenario valor={escenario} onCambio={setEscenario} />
+        <div className="escenarios" role="radiogroup" aria-label="Escenario de lluvia">
+          {ESCENARIOS.map((e) => (
+            <button
+              key={e.id}
+              role="radio"
+              aria-checked={e.id === escenario}
+              className={e.id === escenario ? 'activo' : ''}
+              onClick={() => setEscenario(e.id)}
+              title={e.descripcion}
+            >
+              {e.nombre}
+              <small>{e.fecha}</small>
+            </button>
+          ))}
+        </div>
       </header>
 
-      <main className="contenido">
-        <Mapa
-          caminos={red.dato}
-          estados={estados}
-          rutaNormal={rutaNormal}
-          rutaAlternativa={rutaAlternativa}
-          recorrido={pestana === "flete" ? lineaRecorrido : null}
-          cortes={cortes}
-          marcadores={marcadores}
-          pins={pins}
-          borrador={borrador}
-          modo={modo}
-          encuadre={encuadre}
-          calculando={calculandoMapa}
-          onClickMapa={onClickMapa}
-          onClickPin={setPinAbierto}
-        />
+      <aside className={`panel ${panelAbierto ? 'abierto' : 'cerrado'}`}>
+        <button className="panel-asa" onClick={() => setPanelAbierto((x) => !x)} aria-label={panelAbierto ? 'Bajar panel' : 'Subir panel'}>
+          <span />
+        </button>
 
-        {modo === "pin" && (
-          <HojaMarcar
-            borrador={borrador}
-            onGuardar={async (tipo, nota) => {
-              if (!borrador) return;
-              await crear(borrador, tipo, nota);
-              terminarMarcado();
-            }}
-            onOtroLugar={() => setBorrador(null)}
-            onCancelar={terminarMarcado}
-          />
-        )}
-        {modo === "normal" && pinAbierto && (
-          <HojaPin
-            pin={pinAbierto}
-            onCerrar={() => setPinAbierto(null)}
-            onBorrar={async () => {
-              await borrar(pinAbierto.id);
-              setPinAbierto(null);
-            }}
-          />
-        )}
-
-        <aside className={`panel${panelAbierto ? " abierto" : ""}`} aria-label="Panel de herramientas">
-          <button
-            type="button"
-            className="panel-asa"
-            aria-expanded={panelAbierto}
-            aria-label={panelAbierto ? "Bajar el panel" : "Subir el panel"}
-            onClick={() => setPanelAbierto((a) => !a)}
-          >
-            <span aria-hidden="true" />
-          </button>
-
-          <div className="panel-cuerpo">
-            <section className="seccion">
-              <h2>Estado de los caminos</h2>
-              <ResumenLluvia lluvia={lluvia.dato} />
-              <ResumenViento pedido={viento} />
-              <SelectorHora valor={horaSalida} onCambio={setHoraSalida} />
-              {red.error && <TarjetaError titulo="No pudimos cargar los caminos" detalle={red.error} onReintentar={red.reintentar} />}
-              {lluvia.error && <TarjetaError titulo="No pudimos cargar la lluvia" detalle={lluvia.error} onReintentar={lluvia.reintentar} />}
-              <BarraKm km={km} />
-            </section>
-
-            <section className="seccion">
-              <div className="pestanas" role="tablist" aria-label="Herramientas">
-                {(
-                  [
-                    ["ruta", "Ruta al acopio"],
-                    ["flete", "Flete de vuelta"],
-                  ] as const
-                ).map(([id, nombre]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    role="tab"
-                    id={`pestana-${id}`}
-                    aria-selected={pestana === id}
-                    aria-controls={`contenido-${id}`}
-                    className="pestana"
-                    onClick={() => setPestana(id)}
-                  >
-                    {nombre}
-                  </button>
-                ))}
-              </div>
-              <div role="tabpanel" id={`contenido-${pestana}`} aria-labelledby={`pestana-${pestana}`} className="pestana-contenido">
-                {pestana === "ruta" ? (
-                  <RutaAcopio
-                    campo={campo}
-                    acopioId={acopioId}
-                    eligiendoCampo={modo === "campo"}
-                    onCambiarCampo={(eligiendo) => setModo(eligiendo ? "campo" : "normal")}
-                    onAcopio={setAcopioId}
-                    pedido={ruta}
-                    avisoViento={alertaRuta && <AvisoViento alerta={alertaRuta} viento={datosViento} />}
-                  />
-                ) : (
-                  <FleteVuelta
-                    pedido={flete}
-                    cargaId={cargaId}
-                    onElegir={setCargaId}
-                    interesadas={interesadas}
-                    onInteresa={(id) =>
-                      setInteresadas((previas) => {
-                        const nuevas = new Set(previas);
-                        if (nuevas.has(id)) nuevas.delete(id);
-                        else nuevas.add(id);
-                        return nuevas;
-                      })
-                    }
-                    recorrido={recorrido}
-                    avisoViento={alertaRecorrido && <AvisoViento alerta={alertaRecorrido} viento={datosViento} flete />}
-                  />
-                )}
-              </div>
-              <label className="casilla">
-                <input type="checkbox" checked={verCortes} onChange={(e) => setVerCortes(e.target.checked)} />
-                Mostrar dónde se corta el ruteo
-              </label>
-            </section>
-
-            <SeccionReportes
-              cantidad={pins.length}
-              marcando={modo === "pin"}
-              onMarcar={() => {
-                setPinAbierto(null);
-                setBorrador(null);
-                setModo("pin");
-              }}
-              onBorrarTodos={borrarTodos}
-            />
+        <section className="lluvia">
+          <div>
+            <h3>{escenarioActual.nombre}</h3>
+            <p>
+              {lluvia.cargando && !lluviaActual
+                ? 'Cargando lluvia…'
+                : centro
+                  ? `Centro del depto.: ${fMm(centro[0])} · ${fMm(centro[1])} · ${fMm(centro[2])} (índice ${fMm(indiceLluvia(centro))})`
+                  : escenario === 'hoy'
+                    ? 'Sin datos de lluvia de hoy: se muestra seco'
+                    : ''}
+            </p>
+            <p>
+              {viento.cargando && !viento.dato
+                ? 'Cargando viento…'
+                : maxima
+                  ? `Ráfagas de hasta ${Math.round(maxima.kmh)} km/h, a las ${Number(maxima.hora.slice(11, 13))} h, del ${puntoCardinal(maxima.direccion)}`
+                  : 'Sin datos de viento'}
+            </p>
           </div>
+          <div className="campo-fila salida">
+            <div>
+              <label htmlFor="hora-salida">Salgo a las</label>
+              <select id="hora-salida" value={horaSalida} onChange={(e) => setHoraSalida(Number(e.target.value))}>
+                {Array.from({ length: 24 }, (_, h) => (
+                  <option key={h} value={h}>
+                    {String(h).padStart(2, '0')}:00
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          {resumen && (
+            <div className="barra-estados" title="Km de caminos de tierra y ripio por estado">
+              {(['verde', 'amarillo', 'rojo'] as const).map((k) => (
+                <span key={k} style={{ flexGrow: resumen[k], background: COLORES[k] }} />
+              ))}
+            </div>
+          )}
+          {resumen && (
+            <p className="leyenda-km">
+              <i style={{ background: COLORES.verde }} /> {Math.round(resumen.verde)} km
+              <i style={{ background: COLORES.amarillo }} /> {Math.round(resumen.amarillo)} km
+              <i style={{ background: COLORES.rojo }} /> {Math.round(resumen.rojo)} km
+            </p>
+          )}
+        </section>
 
-          <footer className="pie">
-            Umbrales de lluvia y de viento (60 y 80 km/h de ráfaga cruzada): hipótesis del modelo, se calibran con los reportes. El
-            aviso de viento es orientativo. Datos de ejemplo. Mapa ©{" "}
-            <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> ·{" "}
-            <a href="https://openfreemap.org" target="_blank" rel="noreferrer">OpenFreeMap</a> · Ruteo{" "}
-            <a href="https://valhalla.openstreetmap.de" target="_blank" rel="noreferrer">Valhalla (FOSSGIS)</a> · Lluvia y viento{" "}
-            <a href="https://open-meteo.com" target="_blank" rel="noreferrer">Open-Meteo</a>.
-          </footer>
-        </aside>
-      </main>
+        <nav className="pestanas">
+          <button className={pestana === 'ruta' ? 'activo' : ''} onClick={() => setPestana('ruta')}>
+            Ruta al acopio
+          </button>
+          <button className={pestana === 'flete' ? 'activo' : ''} onClick={() => setPestana('flete')}>
+            Flete de vuelta
+          </button>
+        </nav>
+
+        {pestana === 'ruta' ? (
+          <section className="contenido">
+            <div className="campo-fila">
+              <div>
+                <label>Desde</label>
+                <strong>{campo.nombre}</strong>
+              </div>
+              <button className={`chico ${modo === 'campo' ? 'activo' : ''}`} onClick={() => setModo(modo === 'campo' ? 'normal' : 'campo')}>
+                {modo === 'campo' ? 'Tocá el mapa…' : 'Cambiar'}
+              </button>
+            </div>
+            <div className="campo-fila">
+              <div>
+                <label htmlFor="acopio">Hasta</label>
+                <select id="acopio" value={acopioId} onChange={(e) => setAcopioId(e.target.value)}>
+                  {ACOPIOS.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.nombre}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <VeredictoRuta ruta={ruta.dato} cargando={ruta.cargando} error={ruta.error} reintentar={ruta.reintentar} alerta={alertaRuta} viento={vientoActual} />
+          </section>
+        ) : (
+          <section className="contenido">
+            <div className="viaje">
+              <strong>{VIAJE.camion}</strong>
+              <span>
+                Descargó en <b>{puerto.nombre}</b> y vuelve vacío a <b>{VIAJE.hasta_nombre}</b>
+                {f?.directoHoy != null && <> · directo {fMin(f.directoHoy)}</>}
+              </span>
+            </div>
+            <ListaFlete
+              flete={flete.dato}
+              cargando={flete.cargando}
+              error={flete.error}
+              reintentar={flete.reintentar}
+              elegida={cargaElegida}
+              elegir={(id) => setCargaElegida(id === cargaElegida ? null : id)}
+              interesados={interesados}
+              alternarInteres={(id) =>
+                setInteresados((s) => {
+                  const n = new Set(s)
+                  if (n.has(id)) n.delete(id)
+                  else n.add(id)
+                  return n
+                })
+              }
+              recorrido={recorrido.dato && cargaElegida ? recorrido.dato : null}
+              cargandoRecorrido={recorrido.cargando}
+              alerta={alertaRecorrido}
+              viento={vientoActual}
+            />
+          </section>
+        )}
+
+        <section className="reportes">
+          <div className="reportes-cabeza">
+            <h3>Reportes de caminos</h3>
+            <span>{pins.length ? `${pins.length} en el mapa` : 'Ninguno todavía'}</span>
+          </div>
+          <div className="reportes-acciones">
+            <button
+              className={`principal ${modo === 'pin' ? 'activo' : ''}`}
+              onClick={() => {
+                setModo(modo === 'pin' ? 'normal' : 'pin')
+                setBorrador(null)
+              }}
+            >
+              {modo === 'pin' ? 'Cancelar' : 'Marcar camino cortado'}
+            </button>
+            {pins.length > 0 && (
+              <button className="chico" onClick={() => void borrarTodos()}>
+                Borrar todos
+              </button>
+            )}
+          </div>
+          <label className="ver-cortes">
+            <input type="checkbox" checked={verCortes} onChange={(e) => setVerCortes(e.target.checked)} /> Mostrar dónde se corta el ruteo
+          </label>
+        </section>
+
+        <footer className="pie">
+          Umbrales de lluvia y de viento: hipótesis del modelo, se calibran con los reportes. Datos de ejemplo. Mapa ©
+          OpenStreetMap · OpenFreeMap · Ruteo Valhalla (FOSSGIS) · Lluvia y viento Open-Meteo.
+        </footer>
+      </aside>
+
+      {modo === 'pin' && (
+        <div className="hoja-pin">
+          {!borrador ? (
+            <p>Tocá el camino en el mapa donde está cortado o con barro.</p>
+          ) : (
+            <>
+              <div className="tipo-pin">
+                <button className={tipoPin === 'cortado' ? 'activo rojo' : ''} onClick={() => setTipoPin('cortado')}>
+                  Cortado
+                </button>
+                <button className={tipoPin === 'barro' ? 'activo amarillo' : ''} onClick={() => setTipoPin('barro')}>
+                  Con barro
+                </button>
+              </div>
+              <input placeholder="Nota (opcional): “se hunde en el bajo”" value={notaPin} onChange={(e) => setNotaPin(e.target.value)} maxLength={200} />
+              <div className="hoja-acciones">
+                <button className="chico" onClick={() => setBorrador(null)}>
+                  Otro lugar
+                </button>
+                <button className="principal" onClick={() => void guardarPin()}>
+                  Guardar reporte
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {pinElegido && modo === 'normal' && (
+        <div className="hoja-pin">
+          <p>
+            <b>{pinElegido.tipo === 'cortado' ? 'Camino cortado' : 'Camino con barro'}</b>
+            {pinElegido.nota && <> · “{pinElegido.nota}”</>}
+            <br />
+            <small>Reportado {new Date(pinElegido.creado_en).toLocaleString('es-AR', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })}</small>
+          </p>
+          <div className="hoja-acciones">
+            <button className="chico" onClick={() => setPinElegido(null)}>
+              Cerrar
+            </button>
+            <button
+              className="principal"
+              onClick={() => {
+                void borrar(pinElegido.id)
+                setPinElegido(null)
+              }}
+            >
+              Ya se puede pasar
+            </button>
+          </div>
+        </div>
+      )}
     </div>
-  );
+  )
+}
+
+/** La tarjeta que ocupa el lugar del resultado mientras se calcula. */
+function Calculando({ titulo, detalle }: { titulo: string; detalle: string }) {
+  return (
+    <div className="veredicto gris calculando" role="status" aria-live="polite">
+      <div className="calculando-fila">
+        <span className="girador" aria-hidden="true" />
+        <div>
+          <strong>{titulo}</strong>
+          <p>{detalle}</p>
+        </div>
+      </div>
+      <div className="progreso-indeterminado" aria-hidden="true" />
+    </div>
+  )
+}
+
+/** El aviso de viento cruzado de un recorrido; nada si no hay alerta. */
+function AvisoViento({ alerta, viento, conPierna }: { alerta: AlertaViento | null; viento: ArchivoViento | null; conPierna: boolean }) {
+  if (!alerta) return null
+  if (!alerta.hayDatos) return <p className="detalle">Sin datos de viento</p>
+  if (alerta.nivel === 'ninguno') return null
+  const donde = conPierna ? `, en ${PIERNAS[alerta.pierna] ?? 'el recorrido'}` : ''
+  const vacio = alerta.vacio ? ', con el camión vacío' : ''
+  const ventana =
+    alerta.ventana !== null
+      ? ` Con menos viento si salís ${aLaHora(viento, alerta.ventana)}.`
+      : ' No hay una hora con menos viento en el pronóstico.'
+  return (
+    <p className={`aviso viento ${alerta.nivel === 'peligro' ? 'rojo' : 'amarillo'}`} role="alert">
+      {alerta.nivel === 'peligro' ? '⚠ Peligro de vuelco: ' : '⚠ Viento fuerte: '}
+      ráfagas de {Math.round(alerta.cruzadoMaxKmh)} km/h de costado {aLaHora(viento, alerta.hora)}, del {puntoCardinal(alerta.direccion)}
+      {donde}
+      {vacio}.{ventana}
+    </p>
+  )
+}
+
+export function VeredictoRuta({
+  ruta,
+  cargando,
+  error,
+  reintentar,
+  alerta,
+  viento,
+}: {
+  ruta: ResultadoRuta | null
+  cargando: boolean
+  error: string | null
+  reintentar: () => void
+  alerta: AlertaViento | null
+  viento: ArchivoViento | null
+}) {
+  // Con un resultado viejo en pantalla no se sabe que se está recalculando: se reemplaza.
+  if (cargando) return <Calculando titulo="Buscando la ruta con menos barro…" detalle="Si hay barro, prueba desvíos: puede tardar unos segundos." />
+  // El error va antes que "sin resultado": si el primer pedido falla, no hay resultado y hay que decirlo.
+  if (error || ruta?.tipo === 'error') {
+    return (
+      <div className="veredicto gris">
+        <h2>No pudimos calcular la ruta</h2>
+        <p>{ruta?.tipo === 'error' ? ruta.detalle : error}</p>
+        <button className="chico" onClick={reintentar}>
+          Reintentar
+        </button>
+      </div>
+    )
+  }
+  if (!ruta) return <Calculando titulo="Buscando la ruta con menos barro…" detalle="Si hay barro, prueba desvíos: puede tardar unos segundos." />
+  if (ruta.tipo === 'sin-camino') {
+    return (
+      <div className="veredicto rojo">
+        <h2>No hay camino</h2>
+        <p>Valhalla no encuentra cómo llegar en camión desde ese punto.</p>
+      </div>
+    )
+  }
+  const { normal, alternativa: alt } = ruta
+  const final = alt ?? normal
+  const clase = ruta.sinCaminoLimpio ? 'rojo' : alt ? 'amarillo' : 'verde'
+  return (
+    <div className={`veredicto ${clase}`}>
+      {ruta.sinCaminoLimpio ? (
+        <>
+          <h2>No se llega hoy sin pasar por barro</h2>
+          <p>
+            La ruta con menos barro tiene <b>{fKm(final.rojoKm + final.rojoExtremoKm)}</b> en rojo
+            {alt && <> (la normal, {fKm(normal.rojoKm + normal.rojoExtremoKm)})</>}.
+          </p>
+        </>
+      ) : alt ? (
+        <>
+          <h2>Se llega, con desvío: {fMas(ruta.extraMin)}</h2>
+          <p>
+            La ruta de siempre pasa por{' '}
+            {[
+              normal.rojoKm > 0.05 ? `${fKm(normal.rojoKm + normal.rojoExtremoKm)} de camino en rojo` : null,
+              ruta.normalPasaPorPin ? 'un camino reportado como cortado' : null,
+            ]
+              .filter(Boolean)
+              .join(' y ')}
+            . La alternativa los esquiva.
+          </p>
+        </>
+      ) : (
+        <>
+          <h2>Hoy se llega</h2>
+          <p>La ruta de siempre está transitable.</p>
+        </>
+      )}
+      <table className="comparacion">
+        <tbody>
+          <tr className={alt ? 'tachada' : ''}>
+            <th>
+              <i className="linea-normal" /> {alt ? 'De siempre' : 'Ruta'}
+            </th>
+            <td>{fMin(normal.minutos)}</td>
+            <td>{fKm(normal.km)}</td>
+            <td className={normal.rojoKm + normal.rojoExtremoKm > 0.05 ? 'barro' : ''}>
+              {normal.rojoKm + normal.rojoExtremoKm > 0.05 ? `${fKm(normal.rojoKm + normal.rojoExtremoKm)} barro` : 'sin barro'}
+            </td>
+          </tr>
+          {alt && (
+            <tr>
+              <th>
+                <i className="linea-alt" /> Alternativa
+              </th>
+              <td>{fMin(alt.minutos)}</td>
+              <td>{fKm(alt.km)}</td>
+              <td className={alt.rojoKm + alt.rojoExtremoKm > 0.05 ? 'barro' : ''}>
+                {alt.rojoKm + alt.rojoExtremoKm > 0.05 ? `${fKm(alt.rojoKm + alt.rojoExtremoKm)} barro` : 'sin barro'}
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+      {final.amarilloKm > 0.1 && <p className="aviso amarillo">⚠ {fKm(final.amarilloKm)} en estado regular</p>}
+      {final.rojoExtremoKm >= 0.3 && !ruta.sinCaminoLimpio && (
+        <p className="aviso rojo">La salida del campo tiene {fKm(final.rojoExtremoKm)} de barro</p>
+      )}
+      <AvisoViento alerta={alerta} viento={viento} conPierna={false} />
+      {ruta.cortes.length > 0 && (
+        <p className="detalle">
+          {ruta.cortes.length} cortes en el ruteo · {ruta.vueltas} {ruta.vueltas === 1 ? 'vuelta' : 'vueltas'} a Valhalla
+        </p>
+      )}
+    </div>
+  )
+}
+
+function ListaFlete({
+  flete,
+  cargando,
+  error,
+  reintentar,
+  elegida,
+  elegir,
+  interesados,
+  alternarInteres,
+  recorrido,
+  cargandoRecorrido,
+  alerta,
+  viento,
+}: {
+  flete: ResultadoFlete | { tipo: 'error'; detalle: string } | null
+  cargando: boolean
+  error: string | null
+  reintentar: () => void
+  elegida: string | null
+  elegir: (id: string) => void
+  interesados: Set<string>
+  alternarInteres: (id: string) => void
+  recorrido: Recorrido | null
+  cargandoRecorrido: boolean
+  alerta: AlertaViento | null
+  viento: ArchivoViento | null
+}) {
+  if (cargando) return <Calculando titulo="Calculando los desvíos de cada carga…" detalle="La primera vez tarda unos segundos." />
+  if (error || flete?.tipo === 'error') {
+    return (
+      <div className="veredicto gris">
+        <h2>No pudimos calcular el flete</h2>
+        <p>{flete?.tipo === 'error' ? flete.detalle : error}</p>
+        <button className="chico" onClick={reintentar}>
+          Reintentar
+        </button>
+      </div>
+    )
+  }
+  if (!flete) return <Calculando titulo="Calculando los desvíos de cada carga…" detalle="La primera vez tarda unos segundos." />
+  const retirables = flete.cargas.filter((c) => c.estado === 'retirable').length
+  return (
+    <div>
+      <p className="resumen-flete">
+        <b>{retirables}</b> de {flete.cargas.length} cargas se pueden levantar hoy, ordenadas por cuánto le agregan al viaje.
+      </p>
+      <ul className="cargas">
+        {flete.cargas.map((rc) => {
+          const c = CARGAS.find((x) => x.id === rc.id)!
+          const desvio = rc.desvioHoy ?? rc.desvioBase
+          return (
+            <li key={c.id} className={`carga ${rc.estado} ${elegida === c.id ? 'elegida' : ''}`}>
+              <button className="carga-cuerpo" onClick={() => elegir(c.id)}>
+                <div className="carga-cabeza">
+                  <strong>{c.productor}</strong>
+                  <span className="desvio">{desvio != null ? fMas(desvio) : '—'}</span>
+                </div>
+                <div className="carga-detalle">
+                  {c.toneladas} t · {c.detalle} · {fArs(c.tarifa_ars)}
+                </div>
+                <div className="carga-detalle">
+                  {c.origen_nombre} → {c.destino_nombre}
+                </div>
+                <div className="carga-pie">
+                  {rc.estado === 'retirable' && <span className="badge verde">Retirable hoy</span>}
+                  {rc.estado === 'demora' && <span className="badge amarillo">Con desvíos</span>}
+                  {rc.estado === 'cortado' && <span className="badge gris">{rc.motivo ?? 'Camino cortado al destino'}</span>}
+                  <span className="ventana">hasta las {c.ventana_hasta}</span>
+                </div>
+                {elegida === c.id && (
+                  <div className="carga-recorrido">
+                    {cargandoRecorrido && !recorrido
+                      ? 'Dibujando recorrido…'
+                      : recorrido
+                        ? `Recorrido A → O → D → B: ${fMin(recorrido.minutos)}, ${fKm(recorrido.km)}`
+                        : ''}
+                    {rc.desvioBase != null && rc.desvioHoy != null && Math.abs(rc.desvioHoy - rc.desvioBase) >= 1 && (
+                      <> · en un día seco serían {fMas(rc.desvioBase)}</>
+                    )}
+                    {recorrido && <AvisoViento alerta={alerta} viento={viento} conPierna />}
+                  </div>
+                )}
+              </button>
+              {rc.estado !== 'cortado' && (
+                <button className={`chico interes ${interesados.has(c.id) ? 'activo' : ''}`} onClick={() => alternarInteres(c.id)}>
+                  {interesados.has(c.id) ? '✓ Te interesa' : 'Me interesa'}
+                </button>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
 }

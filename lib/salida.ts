@@ -1,262 +1,258 @@
-// El camino con menos barro sobre la red local, con Dijkstra. Se usa cuando
-// cortar lo rojo no alcanza: los cortes empujan a Valhalla al siguiente camino
-// de tierra, el resultado depende del orden y muchos lotes encierran al campo.
-import { aLngLat, aXY, type LngLat, type XY } from "./geo";
+// El camino con menos barro, calculado sobre la red de OSM.
+//
+// Valhalla elige por tiempo, no por barro, y cortarle caminos para empujarlo a
+// otro es adivinar: desde un campo metido en la tierra la mitad de los cortes
+// lo dejan sin camino (442), y el resultado depende del orden de los cortes.
+// Acá se busca con Dijkstra el camino que pase por menos rojo, y después se le
+// pide a Valhalla una ruta con puntos de paso sobre él.
+import { aXY, distanciaM, type LngLat } from "./geo";
 import type { Estado, Tramo } from "./tipos";
 
-/** Peso por metro según el estado y la superficie. */
+/** Peso por metro: un metro de rojo cuesta como 20 de camino seco; el asfalto, menos que la tierra seca. */
 export const PESOS = { rojo: 20, amarillo: 2, pavimento: 0.6, otro: 1 } as const;
-
-const MAX_ORIGEN_M = 300;
-const MAX_DESTINO_M = 2000;
-const MIN_CORRIDA_M = 60;
+/** Valhalla no acepta muchos puntos de paso: se toman como mucho estos. */
 const MAX_PASOS = 8;
+/** Un pedazo más corto que esto no necesita punto de paso. */
+const TRAMO_MINIMO_M = 60;
 
-type Vecino = { hacia: number; m: number; tramoId: number };
+type Arista = { a: number; m: number; tramo: number };
+type Red = { indice: Map<string, number>; coords: LngLat[]; ady: Arista[][] };
 
-type Grafo = {
-  nodos: LngLat[];
-  xy: XY[];
-  vecinos: Vecino[][];
-  /** Nodos de cada tramo apto para camiones, por id (null si no pasa un camión). */
-  nodosDeTramo: (number[] | null)[];
-};
+const redes = new WeakMap<Tramo[], Red>();
+const clave6 = ([lng, lat]: LngLat) => `${lng.toFixed(6)},${lat.toFixed(6)}`;
 
-const grafos = new WeakMap<Tramo[], Grafo>();
-
-function grafo(tramos: Tramo[]): Grafo {
-  const guardado = grafos.get(tramos);
-  if (guardado) return guardado;
+function red(tramos: Tramo[]): Red {
+  const previa = redes.get(tramos);
+  if (previa) return previa;
   const indice = new Map<string, number>();
-  const nodos: LngLat[] = [];
-  const xy: XY[] = [];
-  const vecinos: Vecino[][] = [];
-  const nodosDeTramo: (number[] | null)[] = [];
+  const coords: LngLat[] = [];
+  const ady: Arista[][] = [];
   const nodo = (p: LngLat) => {
-    const k = `${p[0].toFixed(6)},${p[1].toFixed(6)}`;
+    const k = clave6(p);
     let i = indice.get(k);
     if (i === undefined) {
-      i = nodos.length;
+      i = coords.length;
       indice.set(k, i);
-      nodos.push(p);
-      xy.push(aXY(p[0], p[1]));
-      vecinos.push([]);
+      coords.push(p);
+      ady.push([]);
     }
     return i;
   };
-  for (const { props, coords } of tramos) {
-    if (!props.camion) {
-      nodosDeTramo[props.id] = null;
-      continue;
-    }
-    const ids = coords.map(nodo);
-    nodosDeTramo[props.id] = ids;
-    for (let i = 1; i < ids.length; i++) {
-      const [ax, ay] = xy[ids[i - 1]];
-      const [bx, by] = xy[ids[i]];
-      const m = Math.hypot(bx - ax, by - ay);
-      vecinos[ids[i - 1]].push({ hacia: ids[i], m, tramoId: props.id });
-      vecinos[ids[i]].push({ hacia: ids[i - 1], m, tramoId: props.id });
+  for (const t of tramos) {
+    // El camión no puede ir por acá: ni como salida ni como meta.
+    if (t.props.camion === false) continue;
+    let previo = nodo(t.coords[0]);
+    for (let i = 1; i < t.coords.length; i++) {
+      const actual = nodo(t.coords[i]);
+      const m = distanciaM(coords[previo], coords[actual]);
+      ady[previo].push({ a: actual, m, tramo: t.props.id });
+      ady[actual].push({ a: previo, m, tramo: t.props.id });
+      previo = actual;
     }
   }
-  const g = { nodos, xy, vecinos, nodosDeTramo };
-  grafos.set(tramos, g);
-  return g;
+  const r = { indice, coords, ady };
+  redes.set(tramos, r);
+  return r;
 }
 
-type Enganche = { tramoId: number; a: number; b: number; punto: LngLat; aM: number; bM: number; dist: number };
-
-/** El segmento apto para camiones más cercano a `p`, a `maxM` o menos. */
-function enganchar(g: Grafo, tramos: Tramo[], p: LngLat, maxM: number): Enganche | null {
+/** El punto del tramo más cercano: el tramo, el segmento y la fracción. */
+function enganche(punto: LngLat, tramos: Tramo[], maxM: number) {
+  const o = aXY(punto[0], punto[1]);
   // Margen en grados para el prefiltro: con uno fijo de 0,003° no encontraba nada.
-  const margen = maxM / 90_000;
-  const [px, py] = aXY(p[0], p[1]);
-  let mejor: Enganche | null = null;
-  for (const { props, bbox } of tramos) {
-    const ids = g.nodosDeTramo[props.id];
-    if (!ids) continue;
-    const [o, s, e, n] = bbox;
-    if (p[0] < o - margen || p[0] > e + margen || p[1] < s - margen || p[1] > n + margen) continue;
-    for (let i = 1; i < ids.length; i++) {
-      const [ax, ay] = g.xy[ids[i - 1]];
-      const [bx, by] = g.xy[ids[i]];
-      const sx = bx - ax, sy = by - ay;
-      const largo = Math.hypot(sx, sy);
-      const t = largo === 0 ? 0 : Math.max(0, Math.min(1, ((px - ax) * sx + (py - ay) * sy) / (largo * largo)));
-      const qx = ax + t * sx, qy = ay + t * sy;
-      const dist = Math.hypot(px - qx, py - qy);
-      if (dist <= maxM && (!mejor || dist < mejor.dist)) {
-        mejor = { tramoId: props.id, a: ids[i - 1], b: ids[i], punto: aLngLat([qx, qy]), aM: t * largo, bM: (1 - t) * largo, dist };
-      }
+  const g = maxM / 90_000;
+  let mejor: { t: Tramo; i: number; f: number; d: number } | null = null;
+  for (const t of tramos) {
+    const [w, s, e, n] = t.bbox;
+    if (punto[0] < w - g || punto[0] > e + g || punto[1] < s - g || punto[1] > n + g) continue;
+    for (let i = 1; i < t.coords.length; i++) {
+      const a = aXY(t.coords[i - 1][0], t.coords[i - 1][1]);
+      const b = aXY(t.coords[i][0], t.coords[i][1]);
+      const dx = b[0] - a[0];
+      const dy = b[1] - a[1];
+      const l2 = dx * dx + dy * dy;
+      const f = l2 ? Math.max(0, Math.min(1, ((o[0] - a[0]) * dx + (o[1] - a[1]) * dy) / l2)) : 0;
+      const d = Math.hypot(o[0] - (a[0] + f * dx), o[1] - (a[1] + f * dy));
+      if (d <= maxM && (!mejor || d < mejor.d)) mejor = { t, i, f, d };
     }
   }
   return mejor;
 }
 
-/** Montículo binario de [costo, nodo]. */
-class Monticulo {
-  private datos: [number, number][] = [];
-  get size() {
-    return this.datos.length;
-  }
-  push(x: [number, number]) {
-    const d = this.datos;
-    d.push(x);
-    let i = d.length - 1;
-    while (i > 0) {
-      const p = (i - 1) >> 1;
-      if (d[p][0] <= d[i][0]) break;
-      [d[p], d[i]] = [d[i], d[p]];
-      i = p;
-    }
-  }
-  pop(): [number, number] | undefined {
-    const d = this.datos;
-    const tope = d[0];
-    const ultimo = d.pop();
-    if (d.length && ultimo) {
-      d[0] = ultimo;
-      let i = 0;
-      for (;;) {
-        const l = 2 * i + 1, r = l + 1;
-        let m = i;
-        if (l < d.length && d[l][0] < d[m][0]) m = l;
-        if (r < d.length && d[r][0] < d[m][0]) m = r;
-        if (m === i) break;
-        [d[m], d[i]] = [d[i], d[m]];
-        i = m;
-      }
-    }
-    return tope;
-  }
-  peek() {
-    return this.datos[0];
-  }
-}
-
 export type CaminoLocal = {
-  /** Puntos de paso para Valhalla, en el orden del camino (hasta 8). */
+  /** Puntos de paso para Valhalla (hasta 8), en el orden del camino. */
   pasos: LngLat[];
+  /** El camino entero, para no ponerle cortes encima. */
   linea: LngLat[];
   barroM: number;
   largoM: number;
 };
 
-type Paso = { desde: LngLat; hasta: LngLat; m: number; tramoId: number };
-
 /**
- * El camino con menos barro de `origen` a `destino` sobre la red sin tramos
- * prohibidos para camiones. Pesos por metro: rojo 20, amarillo 2, pavimento
- * 0,6 y lo demás 1. null si no hay camino o los puntos están lejos de la red.
+ * El camino con menos barro del campo al acopio sobre la red sin los caminos
+ * prohibidos para camiones. null si el campo (300 m) o el acopio (2.000 m) no
+ * están cerca de ningún camino, o si no hay camino.
  */
-export function caminoConMenosBarro(origen: LngLat, destino: LngLat, tramos: Tramo[], estados: Estado[]): CaminoLocal | null {
-  const g = grafo(tramos);
-  const ini = enganchar(g, tramos, origen, MAX_ORIGEN_M);
-  const fin = enganchar(g, tramos, destino, MAX_DESTINO_M);
-  if (!ini || !fin) return null;
+export function caminoConMenosBarro(origen: LngLat, destino: LngLat, tramos: Tramo[], est: Estado[]): CaminoLocal | null {
+  const r = red(tramos);
+  const aptos = tramos.filter((t) => t.props.camion !== false);
+  const eo = enganche(origen, aptos, 300);
+  const ed = enganche(destino, aptos, 2000);
+  if (!eo || !ed) return null;
 
-  const peso = (tramoId: number) => {
-    const estado = estados[tramoId];
-    if (estado === "rojo") return PESOS.rojo;
-    if (estado === "amarillo") return PESOS.amarillo;
-    return tramos[tramoId].props.clase === "pavimento" ? PESOS.pavimento : PESOS.otro;
-  };
-
-  const costo = new Float64Array(g.nodos.length).fill(Infinity);
-  const previo = new Int32Array(g.nodos.length).fill(-2); // -1: sale del origen
-  const tramoPrevio = new Int32Array(g.nodos.length).fill(-1);
+  const peso = (tramo: number) =>
+    est[tramo] === "rojo"
+      ? PESOS.rojo
+      : est[tramo] === "amarillo"
+        ? PESOS.amarillo
+        : tramos[tramo]?.props.clase === "pavimento"
+          ? PESOS.pavimento
+          : PESOS.otro;
+  const esRojo = (tramo: number) => est[tramo] === "rojo";
+  const n = r.coords.length;
+  const costo = new Float64Array(n).fill(Infinity);
+  const barro = new Float64Array(n);
+  const largo = new Float64Array(n);
+  const previo = new Int32Array(n).fill(-1);
+  const tramoPrevio = new Int32Array(n).fill(-1);
+  const listo = new Uint8Array(n);
   const cola = new Monticulo();
-  const pIni = peso(ini.tramoId);
-  for (const [n, m] of [[ini.a, ini.aM], [ini.b, ini.bM]] as const) {
-    if (m * pIni < costo[n]) {
-      costo[n] = m * pIni;
-      previo[n] = -1;
-      tramoPrevio[n] = ini.tramoId;
-      cola.push([costo[n], n]);
+
+  // El campo está entre dos nodos de su tramo: se arranca por los dos lados.
+  const ao = nodoDe(r, eo.t.coords[eo.i - 1]);
+  const bo = nodoDe(r, eo.t.coords[eo.i]);
+  const segO = distanciaM(r.coords[ao], r.coords[bo]);
+  const idO = eo.t.props.id;
+  for (const [nodo, m] of [
+    [ao, eo.f * segO],
+    [bo, (1 - eo.f) * segO],
+  ] as const) {
+    if (m * peso(idO) < costo[nodo]) {
+      costo[nodo] = m * peso(idO);
+      barro[nodo] = esRojo(idO) ? m : 0;
+      largo[nodo] = m;
+      tramoPrevio[nodo] = idO;
+      cola.poner(nodo, costo[nodo]);
     }
   }
+  // Y se llega al acopio por cualquiera de los dos nodos de su tramo.
+  const ad = nodoDe(r, ed.t.coords[ed.i - 1]);
+  const bd = nodoDe(r, ed.t.coords[ed.i]);
 
-  const pFin = peso(fin.tramoId);
-  let mejor = Infinity;
-  let ultimo = -1;
-  while (cola.size) {
-    const tope = cola.peek()!;
-    if (tope[0] >= mejor) break;
-    const [c, n] = cola.pop()!;
-    if (c > costo[n]) continue;
-    if (n === fin.a || n === fin.b) {
-      const total = c + (n === fin.a ? fin.aM : fin.bM) * pFin;
-      if (total < mejor) {
-        mejor = total;
-        ultimo = n;
-      }
-    }
-    for (const v of g.vecinos[n]) {
-      const nuevo = c + v.m * peso(v.tramoId);
-      if (nuevo < costo[v.hacia]) {
-        costo[v.hacia] = nuevo;
-        previo[v.hacia] = n;
-        tramoPrevio[v.hacia] = v.tramoId;
-        cola.push([nuevo, v.hacia]);
-      }
-    }
-  }
-  if (ultimo < 0) return null;
-
-  // Reconstruir: del origen al destino, paso por paso, cada uno con su tramo.
-  const pasosInvertidos: Paso[] = [{ desde: g.nodos[ultimo], hasta: fin.punto, m: ultimo === fin.a ? fin.aM : fin.bM, tramoId: fin.tramoId }];
-  for (let n = ultimo; ; ) {
-    const p = previo[n];
-    if (p === -1) {
-      pasosInvertidos.push({ desde: ini.punto, hasta: g.nodos[n], m: n === ini.a ? ini.aM : ini.bM, tramoId: ini.tramoId });
+  let meta = -1;
+  while (cola.tamano) {
+    const u = cola.sacar();
+    if (listo[u]) continue;
+    listo[u] = 1;
+    if (u === ad || u === bd) {
+      meta = u;
       break;
     }
-    const [ax, ay] = g.xy[p];
-    const [bx, by] = g.xy[n];
-    pasosInvertidos.push({ desde: g.nodos[p], hasta: g.nodos[n], m: Math.hypot(bx - ax, by - ay), tramoId: tramoPrevio[n] });
-    n = p;
-  }
-  const pasos = pasosInvertidos.reverse().filter((p) => p.m > 0);
-
-  const linea: LngLat[] = [ini.punto, ...pasos.map((p) => p.hasta)];
-  let barroM = 0;
-  let largoM = 0;
-  for (const p of pasos) {
-    largoM += p.m;
-    if (estados[p.tramoId] === "rojo") barroM += p.m;
-  }
-
-  // Corridas por tramo; la primera arranca en el origen (sin eso, la salida no tenía punto de paso).
-  type Corrida = { orden: number; tramoId: number; pasos: Paso[]; m: number };
-  const corridas: Corrida[] = [];
-  for (const p of pasos) {
-    const ultima = corridas[corridas.length - 1];
-    if (ultima && ultima.tramoId === p.tramoId) {
-      ultima.pasos.push(p);
-      ultima.m += p.m;
-    } else corridas.push({ orden: corridas.length, tramoId: p.tramoId, pasos: [p], m: p.m });
-  }
-  const mitad = (c: Corrida): LngLat => {
-    let falta = c.m / 2;
-    for (const p of c.pasos) {
-      if (falta <= p.m) {
-        const t = p.m === 0 ? 0 : falta / p.m;
-        const [ax, ay] = aXY(p.desde[0], p.desde[1]);
-        const [bx, by] = aXY(p.hasta[0], p.hasta[1]);
-        return aLngLat([ax + t * (bx - ax), ay + t * (by - ay)]);
+    for (const { a: v, m, tramo } of r.ady[u]) {
+      const c = costo[u] + m * peso(tramo);
+      if (c < costo[v]) {
+        costo[v] = c;
+        barro[v] = barro[u] + (esRojo(tramo) ? m : 0);
+        largo[v] = largo[u] + m;
+        previo[v] = u;
+        tramoPrevio[v] = tramo;
+        cola.poner(v, c);
       }
-      falta -= p.m;
     }
-    return c.pasos[c.pasos.length - 1].hasta;
-  };
-  const largas = corridas.filter((c) => c.m >= MIN_CORRIDA_M);
-  const esTierra = (c: Corrida) => tramos[c.tramoId].props.clase !== "pavimento";
-  const elegidas = [
-    ...largas.filter(esTierra).sort((a, b) => b.m - a.m),
-    ...largas.filter((c) => !esTierra(c)).sort((a, b) => b.m - a.m),
-  ]
-    .slice(0, MAX_PASOS)
-    .sort((a, b) => a.orden - b.orden);
+  }
+  if (meta < 0) return null;
 
-  return { pasos: elegidas.map(mitad), linea, barroM, largoM };
+  // El camino de vuelta, agrupado por tramo.
+  const nodos: number[] = [];
+  for (let v = meta; v >= 0; v = previo[v]) nodos.unshift(v);
+  const corridas: { tramo: number; pts: LngLat[] }[] = [];
+  for (const v of nodos) {
+    const t = tramoPrevio[v];
+    const ultima = corridas[corridas.length - 1];
+    if (ultima && ultima.tramo === t) ultima.pts.push(r.coords[v]);
+    // La primera corrida arranca en el campo, no en su primer nodo: sin eso, la salida no tenía punto de paso.
+    else corridas.push({ tramo: t, pts: ultima ? [ultima.pts[ultima.pts.length - 1], r.coords[v]] : [origen, r.coords[v]] });
+  }
+
+  // Un punto de paso en el medio de cada corrida. Primero las de tierra (son
+  // las que deciden por dónde se esquiva el barro) y después las de asfalto
+  // más largas, hasta 8, en el orden del camino.
+  const candidatos = corridas
+    .map((c, orden) => {
+      let total = 0;
+      for (let i = 1; i < c.pts.length; i++) total += distanciaM(c.pts[i - 1], c.pts[i]);
+      const tierra = tramos[c.tramo]?.props.clase !== "pavimento";
+      return { orden, total, tierra, punto: mitad(c.pts, total) };
+    })
+    .filter((c) => c.total >= TRAMO_MINIMO_M);
+  const elegidos = [...candidatos]
+    .sort((x, y) => Number(y.tierra) - Number(x.tierra) || y.total - x.total)
+    .slice(0, MAX_PASOS)
+    .sort((x, y) => x.orden - y.orden);
+  return {
+    pasos: elegidos.map((c) => c.punto),
+    linea: [origen, ...nodos.map((v) => r.coords[v])],
+    barroM: barro[meta],
+    largoM: largo[meta],
+  };
+}
+
+function nodoDe(r: Red, p: LngLat): number {
+  return r.indice.get(clave6(p)) ?? -1;
+}
+
+/** El punto que está a la mitad del largo de una línea. */
+function mitad(pts: LngLat[], total: number): LngLat {
+  let falta = total / 2;
+  for (let i = 1; i < pts.length; i++) {
+    const d = distanciaM(pts[i - 1], pts[i]);
+    if (d >= falta) {
+      const f = d ? falta / d : 0;
+      return [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * f, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * f];
+    }
+    falta -= d;
+  }
+  return pts[pts.length - 1];
+}
+
+/** Montículo binario mínimo de (nodo, costo). */
+class Monticulo {
+  private nodos: number[] = [];
+  private costos: number[] = [];
+  get tamano() {
+    return this.nodos.length;
+  }
+  poner(nodo: number, costo: number) {
+    this.nodos.push(nodo);
+    this.costos.push(costo);
+    let i = this.nodos.length - 1;
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (this.costos[p] <= this.costos[i]) break;
+      this.cambiar(i, p);
+      i = p;
+    }
+  }
+  sacar(): number {
+    const raiz = this.nodos[0];
+    const ultimo = this.nodos.length - 1;
+    this.cambiar(0, ultimo);
+    this.nodos.pop();
+    this.costos.pop();
+    let i = 0;
+    for (;;) {
+      const l = 2 * i + 1;
+      const d = l + 1;
+      let m = i;
+      if (l < this.nodos.length && this.costos[l] < this.costos[m]) m = l;
+      if (d < this.nodos.length && this.costos[d] < this.costos[m]) m = d;
+      if (m === i) break;
+      this.cambiar(i, m);
+      i = m;
+    }
+    return raiz;
+  }
+  private cambiar(i: number, j: number) {
+    [this.nodos[i], this.nodos[j]] = [this.nodos[j], this.nodos[i]];
+    [this.costos[i], this.costos[j]] = [this.costos[j], this.costos[i]];
+  }
 }
