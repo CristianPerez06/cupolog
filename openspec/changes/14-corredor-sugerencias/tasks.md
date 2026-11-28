@@ -25,6 +25,6 @@
 
 ## 4. Demo
 
-- [ ] 4.1 Ajustar `data/corredor.ts` con el escenario congelado hasta tener los tres colores sin nada confirmado, un día de tormenta en la solicitud del guion que cambie el ranking, y un − que se pueda reasignar con +. Elegir la solicitud y el día del guion del recorrido y anotar las cifras en un comentario.
-- [ ] 4.2 Verificar en el navegador, en claro y en oscuro: el recorrido completo; los tres colores; cambiar lugar, comprador y producto desde la barra (el reparto se actualiza sin volver al inicio); el cambio de día con el reorden; la ruta en el mapa al elegir un lote; − y + con cupos libres; "Volver a la sugerencia"; la vista Semana; confirmar con cupos libres ("Confirmar igual") y sin; que lo confirmado se descuenta en otra solicitud que usaba el mismo lote; Prorrateo deshabilitado; `?modo=vivo` (sin recorrido).
+- [x] 4.1 Ajustar `data/corredor.ts` con el escenario congelado hasta tener los tres colores sin nada confirmado, un día de tormenta en la solicitud del guion que cambie el ranking, y un − que se pueda reasignar con +. Elegir la solicitud y el día del guion del recorrido y anotar las cifras en un comentario.
+- [x] 4.2 Verificar en el navegador, en claro y en oscuro: el recorrido completo; los tres colores; cambiar lugar, comprador y producto desde la barra (el reparto se actualiza sin volver al inicio); el cambio de día con el reorden; la ruta en el mapa al elegir un lote; − y + con cupos libres; "Volver a la sugerencia"; la vista Semana; confirmar con cupos libres ("Confirmar igual") y sin; que lo confirmado se descuenta en otra solicitud que usaba el mismo lote; Prorrateo deshabilitado; `?modo=vivo` (sin recorrido).
 - [x] 4.3 Correr `pnpm typecheck` y `pnpm test`, y verificar que `/` sigue igual.

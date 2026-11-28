@@ -93,7 +93,7 @@ export function Corredor({ modo, etiqueta }: { modo: ModoCorredor; etiqueta: str
     if (items.length === 0) return;
     if (libres > 0 && !insistir) {
       setInsistir(true);
-      toast(`Quedan ${libres} ${libres === 1 ? "cupo libre" : "cupos libres"}. Asignalos o confirmá igual.`);
+      toast(libres === 1 ? "Queda 1 cupo libre. Asignalo o confirmá igual." : `Quedan ${libres} cupos libres. Asignalos o confirmá igual.`);
       return;
     }
     setEnviando(true);

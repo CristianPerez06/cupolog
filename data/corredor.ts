@@ -3,8 +3,17 @@
 // un camión de 30 t) y las ventanas son relativas al día 1 del pronóstico, para
 // que sirvan igual en la demo (día 1 = 17/08/2025) y en vivo (día 1 = hoy).
 //
-// Las cifras se ajustan en el cambio 14 hasta que el demo dé al menos una
-// solicitud de cada color en el semáforo.
+// Cifras del demo (escenario congelado del 17/08/2025, tabla del cambio 12, sin
+// nada confirmado):
+// - Rojo: sorgo en Pto. Gral. San Martín (se juntan 4 de 6 cupos), maíz en San
+//   Lorenzo (5 de 8) y trigo en Timbúes (6 de 7): vencen antes de que se sequen
+//   los caminos de la tormenta del martes 19/08.
+// - Amarillo: trigo en San Lorenzo, que empieza el día 4 y carga el viernes 22
+//   (día tentativo).
+// - Verde: las otras cuatro, que cargan el domingo 17 o el lunes 18.
+// - Guion del recorrido: soja de Agroexport Rosario en Pto. Gral. San Martín
+//   (sol-04). El lunes 18 reparte 10 cupos entre 5 lotes y deja 2 en fila (para
+//   el −/+); el martes 19 los 12 lotes de soja tienen barro.
 import { ACOPIOS } from "@/data/demo";
 import type { EntregaHistorica, Grano, Lote, Solicitud } from "@/lib/tipos-corredor";
 import type { Acopio } from "@/lib/tipos";
