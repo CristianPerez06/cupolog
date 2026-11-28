@@ -26,22 +26,32 @@ export function distanciaM(a: LngLat, b: LngLat): number {
   return Math.hypot(bx - ax, by - ay);
 }
 
-/** Distancia en metros de un punto a una línea de coordenadas lng/lat. */
-export function distanciaALineaM(p: LngLat, linea: LngLat[]): number {
+/** Punto de una línea lng/lat más cercano a `p`, y su distancia en metros. */
+export function puntoMasCercano(p: LngLat, linea: LngLat[]): { punto: LngLat; distM: number } {
   const [px, py] = aXY(p[0], p[1]);
-  let minimo = Infinity;
-  let anterior = aXY(linea[0][0], linea[0][1]);
-  if (linea.length === 1) return Math.hypot(px - anterior[0], py - anterior[1]);
+  let mejor: XY = aXY(linea[0][0], linea[0][1]);
+  let mejorM = Math.hypot(px - mejor[0], py - mejor[1]);
+  let anterior = mejor;
   for (let i = 1; i < linea.length; i++) {
     const actual = aXY(linea[i][0], linea[i][1]);
     const dx = actual[0] - anterior[0];
     const dy = actual[1] - anterior[1];
     const largo2 = dx * dx + dy * dy;
     const t = largo2 === 0 ? 0 : Math.max(0, Math.min(1, ((px - anterior[0]) * dx + (py - anterior[1]) * dy) / largo2));
-    minimo = Math.min(minimo, Math.hypot(px - (anterior[0] + t * dx), py - (anterior[1] + t * dy)));
+    const q: XY = [anterior[0] + t * dx, anterior[1] + t * dy];
+    const m = Math.hypot(px - q[0], py - q[1]);
+    if (m < mejorM) {
+      mejorM = m;
+      mejor = q;
+    }
     anterior = actual;
   }
-  return minimo;
+  return { punto: aLngLat(mejor), distM: mejorM };
+}
+
+/** Distancia en metros de un punto a una línea de coordenadas lng/lat. */
+export function distanciaALineaM(p: LngLat, linea: LngLat[]): number {
+  return puntoMasCercano(p, linea).distM;
 }
 
 /** Bbox [oeste, sur, este, norte] de una lista de coordenadas lng/lat. */

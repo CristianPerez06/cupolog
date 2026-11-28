@@ -50,3 +50,6 @@ next-env.d.ts
 # datos crudos y caché local
 /data-raw/
 /.data/
+
+# copia del worker de MapLibre (scripts/copy-maplibre-worker.mjs)
+/public/maplibre/
