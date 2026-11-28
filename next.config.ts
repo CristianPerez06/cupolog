@@ -6,7 +6,7 @@ const nextConfig: NextConfig = {
   turbopack: { root: path.resolve(import.meta.dirname) },
   // Los route handlers leen estos archivos del disco: hay que incluirlos en el deploy.
   outputFileTracingIncludes: {
-    "/api/**": ["./public/caminos.geojson", "./public/lluvia/**", "./data/valhalla-congelado.json"],
+    "/api/**": ["./public/caminos.geojson", "./public/lluvia/**", "./public/viento/**", "./data/valhalla-congelado.json"],
   },
 };
 

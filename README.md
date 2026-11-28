@@ -4,9 +4,10 @@ Transitar, desde cero: "¿llego hoy al acopio?". Estado de los caminos rurales
 del departamento San Lorenzo (Santa Fe) según la lluvia, ruta en camión con
 menos barro, flete de vuelta, reportes de caminos cortados y alerta de viento.
 
-Todavía no hay código: el plan está en [`openspec/changes/`](openspec/changes),
-como diez cambios de OpenSpec que se aplican **en orden**. Cada uno asume
-aplicados los anteriores.
+El plan se armó como diez cambios de OpenSpec que se aplican **en orden**
+(cada uno asume aplicados los anteriores). Los aplicados quedan en
+[`openspec/changes/archive/`](openspec/changes/archive) y sus specs en
+[`openspec/specs/`](openspec/specs).
 
 | # | Cambio | Qué construye |
 |---|---|---|
@@ -71,3 +72,19 @@ daba 5,8 y 2,8 km para el realista, y 5,2 km para el optimista.
 de Valhalla de los dos casos (a los 8 destinos, en los tres escenarios) y del
 flete, para que la demo ande aunque FOSSGIS esté lento o caído. Hay que volver
 a grabarlo cada vez que cambia la red o el algoritmo de ruteo.
+
+## Datos de viento
+
+`pnpm datos:viento` baja del archivo histórico de Open-Meteo el viento por
+hora (ráfaga, velocidad y dirección a 10 m) de cada escenario para las 25
+celdas y lo escribe en `public/viento/<fecha>.json`. Para "Hoy" se usa el
+pronóstico de hoy y mañana (48 h), guardado una hora en memoria.
+
+La alerta de viento cruzado se calcula en el navegador sobre la ruta o el
+recorrido que ya llegó (`lib/viento.ts`), con la hora de salida elegida en
+"Salgo a las": aviso desde 60 km/h de ráfaga cruzada y peligro desde 80, y con
+el camión vacío el aviso pasa a peligro. **Los umbrales son hipótesis del
+modelo**, igual que los de lluvia: hay que calibrarlos con referencias de
+Vialidad o de transportistas antes de mostrarlos a usuarios reales. El viento
+no cambia la elección de la ruta. Más detalle en
+[`docs/presentacion.md`](docs/presentacion.md).

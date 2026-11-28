@@ -27,3 +27,12 @@ export function celdasGrilla(): Celda[] {
   }
   return lista;
 }
+
+const acotar = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
+
+/** Id de la celda más cercana a un punto; fuera de la grilla, la del borde. */
+export function celdaDe(lon: number, lat: number): string {
+  const fila = acotar(Math.round((LAT_FILA_0 - lat) / PASO), 0, FILAS - 1);
+  const columna = acotar(Math.round((lon - LON_COLUMNA_0) / PASO), 0, COLUMNAS - 1);
+  return `r${fila}c${columna}`;
+}

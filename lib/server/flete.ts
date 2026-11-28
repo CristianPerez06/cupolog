@@ -51,6 +51,8 @@ export type Recorrido = {
   km: number;
   minutos: number;
   piernas: LngLat[][];
+  /** Km y minutos de cada pierna (A→O, O→D, D→B), para saber a qué hora pasa el camión por cada tramo. */
+  tramos: { km: number; minutos: number }[];
   /** Si con los cortes no había camino y se muestra el de un día seco. */
   seco: boolean;
 };
@@ -244,5 +246,5 @@ export async function recorrido(
   }
   if (r.tipo === "error") return r;
   if (r.tipo === "sin-camino") return { tipo: "error", detalle: "Valhalla no encuentra cómo hacer ese recorrido en camión" };
-  return { tipo: "ok", km: r.valor.km, minutos: r.valor.minutos, piernas: r.valor.piernas.map((p) => p.linea), seco };
+  return { tipo: "ok", km: r.valor.km, minutos: r.valor.minutos, piernas: r.valor.piernas.map((p) => p.linea), tramos: r.valor.piernas.map((p) => ({ km: p.km, minutos: p.minutos })), seco };
 }

@@ -14,3 +14,12 @@ describe("celdasGrilla", () => {
     expect(celdasGrilla()).toEqual(original.celdas());
   });
 });
+
+describe("celdaDe", () => {
+  it("es igual a la de scripts/grilla.mjs", async () => {
+    const { celdaDe } = await import("@/lib/grilla");
+    for (const [lon, lat] of [[-60.875, -32.775], [-61.2, -32.4], [-60.7, -33.1], [-60.93, -32.62]]) {
+      expect(celdaDe(lon, lat)).toBe(original.celdaDe(lon, lat));
+    }
+  });
+});

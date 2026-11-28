@@ -5,6 +5,7 @@ import { ACOPIOS } from "@/data/demo";
 import { fKm, fMas, fMin } from "@/lib/cliente/formato";
 import type { EstadoJson } from "@/lib/cliente/useJson";
 import type { ResultadoRuta, ResumenRuta } from "@/lib/server/rutear";
+import type { ReactNode } from "react";
 import type { Campo } from "@/lib/tipos";
 import { Resultado, TarjetaError } from "./Tarjetas";
 
@@ -39,7 +40,7 @@ function Tabla({ r }: { r: Ok }) {
   );
 }
 
-export function VeredictoRuta({ r, onReintentar }: { r: ResultadoRuta; onReintentar: () => void }) {
+export function VeredictoRuta({ r, onReintentar, avisoViento }: { r: ResultadoRuta; onReintentar: () => void; avisoViento?: ReactNode }) {
   if (r.tipo === "error") return <TarjetaError titulo="No pudimos calcular la ruta" detalle={r.detalle} onReintentar={onReintentar} />;
   if (r.tipo === "sin-camino") {
     return (
@@ -80,6 +81,7 @@ export function VeredictoRuta({ r, onReintentar }: { r: ResultadoRuta; onReinten
       <strong>{titulo}</strong>
       <p>{texto}</p>
       <Tabla r={r} />
+      {avisoViento}
       {elegida.amarilloKm > 0.1 && <p className="aviso">Tiene {fKm(elegida.amarilloKm)} de caminos regulares (amarillo): andá con cuidado.</p>}
       {elegida.rojoExtremoKm >= 0.3 && (
         <p className="aviso">
@@ -103,6 +105,7 @@ export function RutaAcopio({
   onCambiarCampo,
   onAcopio,
   pedido,
+  avisoViento,
 }: {
   campo: Campo;
   acopioId: string;
@@ -110,6 +113,8 @@ export function RutaAcopio({
   onCambiarCampo: (eligiendo: boolean) => void;
   onAcopio: (id: string) => void;
   pedido: EstadoJson<ResultadoRuta>;
+  /** Aviso de viento de la ruta elegida (camión cargado). */
+  avisoViento?: ReactNode;
 }) {
   return (
     <div className="ruta-acopio">
@@ -143,7 +148,7 @@ export function RutaAcopio({
         }}
         errorTitulo="No pudimos calcular la ruta"
       >
-        {(r) => <VeredictoRuta r={r} onReintentar={pedido.reintentar} />}
+        {(r) => <VeredictoRuta r={r} onReintentar={pedido.reintentar} avisoViento={avisoViento} />}
       </Resultado>
     </div>
   );

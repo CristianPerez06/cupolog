@@ -1,6 +1,7 @@
 "use client";
 
 // Pestaña "Flete de vuelta": el viaje, el resumen y la lista de cargas.
+import type { ReactNode } from "react";
 import { ACOPIOS, VIAJE } from "@/data/demo";
 import { fArs, fKm, fMas, fMin } from "@/lib/cliente/formato";
 import type { EstadoJson } from "@/lib/cliente/useJson";
@@ -11,7 +12,7 @@ type Ok = Extract<ResultadoFlete, { tipo: "ok" }>;
 
 const ETIQUETA = { retirable: "Retirable hoy", demora: "Con desvíos" } as const;
 
-function DetalleRecorrido({ carga, pedido }: { carga: ResultadoCarga; pedido: EstadoJson<Recorrido | { tipo: "error"; detalle: string }> }) {
+function DetalleRecorrido({ carga, pedido, avisoViento }: { carga: ResultadoCarga; pedido: EstadoJson<Recorrido | { tipo: "error"; detalle: string }>; avisoViento?: ReactNode }) {
   if (pedido.cargando) return <Calculando titulo="Buscando el recorrido…" />;
   if (pedido.error) return <TarjetaError titulo="No pudimos calcular el recorrido" detalle={pedido.error} onReintentar={pedido.reintentar} />;
   const r = pedido.dato;
@@ -19,11 +20,14 @@ function DetalleRecorrido({ carga, pedido }: { carga: ResultadoCarga; pedido: Es
   if (r.tipo === "error") return <TarjetaError titulo="No pudimos calcular el recorrido" detalle={r.detalle} onReintentar={pedido.reintentar} />;
   const difiere = carga.desvioBase != null && carga.desvioHoy != null && Math.abs(carga.desvioHoy - carga.desvioBase) >= 1;
   return (
-    <p className="recorrido">
-      Recorrido A → O → D → B: {fMin(r.minutos)}, {fKm(r.km)}
-      {difiere && <> · en un día seco serían {fMas(carga.desvioBase!)}</>}
-      {r.seco && <> · con los cortes no hay camino: se muestra el de un día seco</>}
-    </p>
+    <>
+      <p className="recorrido">
+        Recorrido A → O → D → B: {fMin(r.minutos)}, {fKm(r.km)}
+        {difiere && <> · en un día seco serían {fMas(carga.desvioBase!)}</>}
+        {r.seco && <> · con los cortes no hay camino: se muestra el de un día seco</>}
+      </p>
+      {avisoViento}
+    </>
   );
 }
 
@@ -34,6 +38,7 @@ function TarjetaCarga({
   onElegir,
   onInteresa,
   recorrido,
+  avisoViento,
 }: {
   carga: ResultadoCarga;
   elegida: boolean;
@@ -41,6 +46,7 @@ function TarjetaCarga({
   onElegir: () => void;
   onInteresa: () => void;
   recorrido: EstadoJson<Recorrido | { tipo: "error"; detalle: string }>;
+  avisoViento?: ReactNode;
 }) {
   const desvio = carga.desvioHoy ?? carga.desvioBase;
   return (
@@ -64,7 +70,7 @@ function TarjetaCarga({
           <span className="suave">hasta las {carga.ventana_hasta}</span>
         </span>
       </button>
-      {elegida && <DetalleRecorrido carga={carga} pedido={recorrido} />}
+      {elegida && <DetalleRecorrido carga={carga} pedido={recorrido} avisoViento={avisoViento} />}
       {carga.estado !== "cortado" && (
         <button type="button" className={`boton-secundario interesa${interesa ? " activo" : ""}`} aria-pressed={interesa} onClick={onInteresa}>
           {interesa ? "✓ Me interesa" : "Me interesa"}
@@ -81,6 +87,7 @@ export function FleteVuelta({
   interesadas,
   onInteresa,
   recorrido,
+  avisoViento,
 }: {
   pedido: EstadoJson<ResultadoFlete>;
   cargaId: string | null;
@@ -88,6 +95,8 @@ export function FleteVuelta({
   interesadas: Set<string>;
   onInteresa: (id: string) => void;
   recorrido: EstadoJson<Recorrido | { tipo: "error"; detalle: string }>;
+  /** Aviso de viento del recorrido de la carga elegida. */
+  avisoViento?: ReactNode;
 }) {
   const acopio = ACOPIOS.find((a) => a.id === VIAJE.desde_acopio_id)!;
   return (
@@ -109,7 +118,7 @@ export function FleteVuelta({
           r.tipo === "error" ? (
             <TarjetaError titulo="No pudimos calcular el flete" detalle={r.detalle} onReintentar={pedido.reintentar} />
           ) : (
-            <Lista r={r} cargaId={cargaId} onElegir={onElegir} interesadas={interesadas} onInteresa={onInteresa} recorrido={recorrido} />
+            <Lista r={r} cargaId={cargaId} onElegir={onElegir} interesadas={interesadas} onInteresa={onInteresa} recorrido={recorrido} avisoViento={avisoViento} />
           )
         }
       </Resultado>
@@ -124,6 +133,7 @@ function Lista({
   interesadas,
   onInteresa,
   recorrido,
+  avisoViento,
 }: {
   r: Ok;
   cargaId: string | null;
@@ -131,6 +141,7 @@ function Lista({
   interesadas: Set<string>;
   onInteresa: (id: string) => void;
   recorrido: EstadoJson<Recorrido | { tipo: "error"; detalle: string }>;
+  avisoViento?: ReactNode;
 }) {
   const levantables = r.cargas.filter((c) => c.estado !== "cortado").length;
   return (
@@ -155,6 +166,7 @@ function Lista({
             onElegir={() => onElegir(c.id === cargaId ? null : c.id)}
             onInteresa={() => onInteresa(c.id)}
             recorrido={recorrido}
+            avisoViento={avisoViento}
           />
         ))}
       </ul>

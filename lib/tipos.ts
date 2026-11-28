@@ -107,3 +107,35 @@ export type Carga = {
   ventana_hasta: string;
   tarifa_ars: number;
 };
+
+/** Viento por hora de una celda: ráfaga y velocidad en km/h a 10 m, dirección de dónde viene en grados. */
+export type VientoCelda = { raf: number[]; vel: number[]; dir: number[] };
+
+export type ArchivoViento = {
+  fecha: string;
+  /** Horas locales de Argentina ("2025-08-20T13:00"); cada celda tiene un valor por hora. */
+  horas: string[];
+  celdas: Record<string, VientoCelda>;
+};
+
+export type NivelViento = "ninguno" | "aviso" | "peligro";
+
+export type AlertaViento = {
+  /** false si no hay datos de viento: no es lo mismo que "sin viento". */
+  hayDatos: boolean;
+  nivel: NivelViento;
+  /** Viento cruzado máximo del recorrido, en km/h. */
+  cruzadoMaxKmh: number;
+  /** Índice en `horas` de la hora del máximo. */
+  hora: number;
+  /** De dónde viene el viento en el máximo, en grados. */
+  direccion: number;
+  /** Índice de la pierna con el máximo. */
+  pierna: number;
+  /** Si el camión va vacío en esa pierna. */
+  vacio: boolean;
+  kmAviso: number;
+  kmPeligro: number;
+  /** Índice en `horas` de la próxima salida sin alerta; null si no hay en los datos. */
+  ventana: number | null;
+};

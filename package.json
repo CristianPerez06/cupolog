@@ -11,7 +11,8 @@
     "test": "vitest run",
     "datos:caminos": "node scripts/caminos.mjs",
     "datos:lluvia": "node scripts/lluvia.mjs",
-    "congelar": "TRANSITAR_GRABAR=1 tsx scripts/congelar.ts"
+    "congelar": "TRANSITAR_GRABAR=1 tsx scripts/congelar.ts",
+    "datos:viento": "node scripts/viento.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2",
