@@ -9,7 +9,8 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "datos:caminos": "node scripts/caminos.mjs"
+    "datos:caminos": "node scripts/caminos.mjs",
+    "datos:lluvia": "node scripts/lluvia.mjs"
   },
   "dependencies": {
     "next": "^16.4.6",

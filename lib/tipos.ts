@@ -1,0 +1,53 @@
+// Tipos compartidos por la app, el servidor y las pruebas.
+
+/** Lluvia diaria de una celda en mm: [anteayer, ayer, hoy]. */
+export type Lluvias = [anteayer: number, ayer: number, hoy: number];
+
+/** Lluvia de un día para cada celda de la grilla, por id `r<fila>c<columna>`. */
+export type ArchivoLluvia = {
+  fecha: string;
+  celdas: Record<string, Lluvias>;
+};
+
+export type EscenarioId = "hoy" | "2025-08-20" | "2025-05-19";
+
+export type Escenario = {
+  id: EscenarioId;
+  nombre: string;
+  fecha: string;
+  descripcion: string;
+};
+
+export type Celda = {
+  id: string;
+  fila: number;
+  columna: number;
+  lat: number;
+  lon: number;
+};
+
+/** Clase de superficie de un tramo (ver scripts/caminos.mjs). */
+export type Clase = "pavimento" | "consolidado" | "tierra";
+
+/** Estado de transitabilidad de un tramo. */
+export type Estado = "verde" | "amarillo" | "rojo";
+
+/** Propiedades de cada Feature de public/caminos.geojson. */
+export type PropsTramo = {
+  id: number;
+  osm_id: number;
+  highway: string;
+  surface: string | null;
+  nombre: string | null;
+  clase: Clase;
+  camion: boolean;
+  celda: string;
+  km: number;
+};
+
+/** Un tramo listo para usar: propiedades, coordenadas [lon, lat] y bbox [o, s, e, n]. */
+export type Tramo = {
+  props: PropsTramo;
+  coords: [number, number][];
+  bbox: [oeste: number, sur: number, este: number, norte: number];
+};
