@@ -46,3 +46,7 @@ next-env.d.ts
 .eslintcache
 .turbo
 .swc
+
+# datos crudos y caché local
+/data-raw/
+/.data/

@@ -32,7 +32,7 @@ Las reglas están en el spec. Conjuntos:
 - Hipótesis a revisar: en la zona, el 87 % de los tertiary etiquetados y el 70 % de las calles etiquetadas son de asfalto u hormigón. Por eso, sin `surface`, cuentan como pavimento.
 
 ### Aptitud para camiones
-`hgv=discouraged` también cuenta como prohibido, porque así lo interpreta Valhalla. Por ejemplo, la vieja RN9 (RN 1V09) tiene la autopista al lado y unos 1.200 tramos así. Orden de evaluación: `hgv` no o discouraged da false; `hgv` designated o yes da true; `motor_vehicle` o `access` no o private da false; `maxweight` menor a 20 da false.
+`hgv=discouraged` también cuenta como prohibido, porque así lo interpreta Valhalla. Por ejemplo, la vieja RN9 (RN 1V09) tiene la autopista al lado y tramos así (la primera versión contó unos 1.200; la descarga del 28/11/2026 da 267 con `hgv=discouraged` en todo el departamento, de 2.858 sin paso de camión, la mayoría por `access=private`). Orden de evaluación: `hgv` no o discouraged da false; `hgv` designated o yes da true; `motor_vehicle` o `access` no o private da false; `maxweight` menor a 20 da false.
 
 ### Formato
 Un Feature por way, con `id` correlativo igual a su índice (la app indexa los estados por ese id), `km` con 3 decimales y coordenadas a 5 decimales. `--local` convierte `data-raw/overpass.json` sin red.
