@@ -1,6 +1,6 @@
 "use client";
 // Los tres selectores arriba del reparto: cambiar uno actualiza el reparto en el lugar.
-import estilos from "@/app/corredor/corredor.module.css";
+import estilos from "./corredor.module.css";
 import { corto } from "@/lib/cliente/formato-corredor";
 import { NOMBRE_GRANO } from "./iconos";
 import { compradoresDe, completar, productosDe, type Seleccion } from "./seleccion";

@@ -4,6 +4,7 @@
 > - Las asignaciones se confirman en bloque por solicitud (`POST /api/corredor/asignaciones` con `items`) y ya no hay simulador ni `ajustes` en Sugerencias: el "Pronóstico actualizado (demo)" se aplica sobre el reparto de CupoLog.
 > - `POST /api/corredor/reiniciar` (cambio 14) se junta con `POST /api/corredor/demo`.
 > - Las pestañas Sugerencias / Planificación van en el encabezado de CupoLog (cambio 13).
+> - CupoLog es la app por defecto, en `/` (`app/(cupolog)/`), y la del productor está en `/transitar`. Planificación iría en `/planificacion`, no en `/corredor/planificacion`.
 
 ## Why
 

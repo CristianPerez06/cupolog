@@ -3,7 +3,7 @@
 // recuadro de los que reciben cupo con sus barritas, los cupos libres, los que
 // no reciben cupo ese día y las notas.
 import { useLayoutEffect, useRef, type ReactNode } from "react";
-import estilos from "@/app/corredor/corredor.module.css";
+import estilos from "./corredor.module.css";
 import { corto, fCupos, fDiaNum, fDiaSemana, fKm, fTiempo, fTn, plural } from "@/lib/cliente/formato-corredor";
 import type { DiaPlan, FilaRanking, ResultadoSolicitud } from "@/lib/sugerencias";
 import { climaDe, IcAviso, IcClima, IcHumedad, IcIdea, IcKm, IcMano, IcOk, IcRotar, IcStock } from "./iconos";

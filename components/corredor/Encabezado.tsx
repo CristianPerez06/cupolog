@@ -2,7 +2,7 @@
 // El encabezado de CupoLog (`header.top` del diseño): el logo, la fecha del modo
 // y el botón claro/oscuro. Sin pestañas mientras Planificación esté postergada.
 import { useEffect, useState } from "react";
-import estilos from "@/app/corredor/corredor.module.css";
+import estilos from "./corredor.module.css";
 import { IcAyuda } from "./iconos";
 import { elegirTema, temaActual, temaGuardado, type Tema } from "./tema";
 

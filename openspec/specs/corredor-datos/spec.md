@@ -1,5 +1,5 @@
 ## Purpose
-Definir el modelo de la app del corredor (CupoLog), sus datos de ejemplo y dónde se guardan las asignaciones y los eventos, y darle a `/corredor` un layout y un sistema de diseño propios, separados de la app del productor.
+Definir el modelo de la app del corredor (CupoLog), sus datos de ejemplo y dónde se guardan las asignaciones y los eventos, y darle un layout y un sistema de diseño propios, separados de la app del productor. CupoLog es la app por defecto, en `/`, y la del productor (Transitar) está en `/transitar`.
 
 ## Requirements
 
@@ -51,16 +51,20 @@ Las asignaciones y los eventos SHALL guardarse en Supabase si está configurado 
 - **WHEN** se crean tres asignaciones juntas y la tercera es inválida
 - **THEN** no se guarda ninguna de las tres
 
-### Requirement: App separada en `/corredor`
-`/corredor` SHALL tener su propio layout, con título "CupoLog", el `theme-color` de su fondo en claro y en oscuro, y estilos que no afecten a la app del productor. El layout raíz MUST quedar mínimo (html, body y estilos globales), y la página del productor MUST conservar su título, su descripción y su `themeColor`. El modo se elige con `?modo=demo|vivo`, y por defecto es `demo`.
+### Requirement: App separada en `/`
+CupoLog SHALL ser la app por defecto, en `/`, con su propio layout, con título "CupoLog", el `theme-color` de su fondo en claro y en oscuro, y estilos que no afecten a la app del productor. El layout raíz MUST quedar mínimo (html, body y estilos globales), y la app del productor MUST estar en `/transitar` y conservar su título, su descripción y su `themeColor`. La dirección vieja `/corredor` MUST llevar a `/`, conservando el modo. El modo se elige con `?modo=demo|vivo`, y por defecto es `demo`.
 
 #### Scenario: Título del productor
-- **WHEN** se abre `/`
+- **WHEN** se abre `/transitar`
 - **THEN** el título es "Transitar · ¿Llego hoy al acopio?" y el `theme-color` es `#f6f4ef`
 
 #### Scenario: Título del corredor
-- **WHEN** se abre `/corredor`
+- **WHEN** se abre `/`
 - **THEN** el título es "CupoLog", se ve el encabezado con el logo de CupoLog, "Demo · 17/08/2025" y el botón claro/oscuro, y el modo es demo
+
+#### Scenario: Dirección vieja
+- **WHEN** se abre `/corredor?modo=vivo`
+- **THEN** lleva a `/?modo=vivo`
 
 ### Requirement: Sistema de diseño de CupoLog
 `/corredor` SHALL usar los tokens de color, las tipografías (Sora e Inter) y los componentes de `CupoLog.html`, con modo claro y oscuro. El modo MUST seguir al del sistema operativo hasta que el usuario lo elija con el botón, y la elección MUST recordarse entre visitas.
@@ -70,5 +74,5 @@ Las asignaciones y los eventos SHALL guardarse en Supabase si está configurado 
 - **THEN** la pantalla pasa a los colores oscuros del diseño y, al volver a abrir `/corredor`, sigue en oscuro
 
 #### Scenario: Sin efecto en el productor
-- **WHEN** se navega de `/corredor` a `/`
+- **WHEN** se navega de `/` a `/transitar`
 - **THEN** la app del productor conserva sus colores y tipografías de siempre

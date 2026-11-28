@@ -1,7 +1,7 @@
 // Los íconos de CupoLog.html como componentes: los de la interfaz (16×16, con
 // el trazo en currentColor) y los de cada grano (24×24, con su color).
 import type { ReactNode } from "react";
-import estilos from "@/app/corredor/corredor.module.css";
+import estilos from "./corredor.module.css";
 import type { Grano } from "@/lib/tipos-corredor";
 
 function Trazo({ children }: { children: ReactNode }) {

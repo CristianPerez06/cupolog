@@ -1,7 +1,7 @@
 "use client";
 // La vista `plan` de CupoLog.html: la solicitud elegida, la tira de días, el
 // ranking del día con el mapa (o la vista Semana) y el pie para confirmar.
-import estilos from "@/app/corredor/corredor.module.css";
+import estilos from "./corredor.module.css";
 import { corto, fDdMm, fTn, plural } from "@/lib/cliente/formato-corredor";
 import type { ResultadoSolicitud } from "@/lib/sugerencias";
 import type { ModoCorredor } from "@/lib/tipos";

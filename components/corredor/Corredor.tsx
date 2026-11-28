@@ -3,7 +3,7 @@
 // los pedidos a la API. Las vistas son las de CupoLog.html: inicio, reparto y
 // confirmación.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import estilos from "@/app/corredor/corredor.module.css";
+import estilos from "./corredor.module.css";
 import { useJson } from "@/lib/cliente/useJson";
 import type { Ediciones } from "@/lib/sugerencias";
 import type { ModoCorredor } from "@/lib/tipos";
@@ -22,6 +22,8 @@ const SIN_SELECCION: Seleccion = { destinoId: "", exportador: "", solicitudId: "
 export function Corredor({ modo, etiqueta }: { modo: ModoCorredor; etiqueta: string }) {
   const [vista, setVista] = useState<Vista>("inicio");
   const [sel, setSel] = useState<Seleccion>(SIN_SELECCION);
+  /** La selección del reparto desde el que se tocó "Cambiar": permite cancelar y volver. */
+  const [selAnterior, setSelAnterior] = useState<Seleccion | null>(null);
   const [vistaPlan, setVistaPlan] = useState<"dia" | "semana">("dia");
   const [dia, setDia] = useState(1);
   const [loteSel, setLoteSel] = useState<string | null>(null);
@@ -130,6 +132,7 @@ export function Corredor({ modo, etiqueta }: { modo: ModoCorredor; etiqueta: str
     if (modo === "demo") await fetch("/api/corredor/reiniciar", { method: "POST", body: JSON.stringify({ modo: "demo" }) }).catch(() => null);
     setVista("inicio");
     setSel(SIN_SELECCION);
+    setSelAnterior(null);
     setVistaPlan("dia");
     setDia(1);
     setLoteSel(null);
@@ -152,7 +155,7 @@ export function Corredor({ modo, etiqueta }: { modo: ModoCorredor; etiqueta: str
       <Confirmado
         dato={dato}
         conf={confirmacion}
-        onOtro={() => { setSel(SIN_SELECCION); setVista("inicio"); }}
+        onOtro={() => { setSel(SIN_SELECCION); setSelAnterior(null); setVista("inicio"); }}
         onVer={() => setVista("plan")}
       />
     );
@@ -171,7 +174,10 @@ export function Corredor({ modo, etiqueta }: { modo: ModoCorredor; etiqueta: str
         enviando={enviando}
         cargando={cargando}
         onSeleccion={(s) => { elegir(s); emitir("seleccion"); }}
-        onCambiar={() => setVista("inicio")}
+        onCambiar={() => {
+          setSelAnterior(sel);
+          setVista("inicio");
+        }}
         onVista={(v) => { setVistaPlan(v); emitir("vista"); }}
         onDia={(d) => { setDia(d); emitir("dia"); }}
         onLote={(id) => {
@@ -198,7 +204,13 @@ export function Corredor({ modo, etiqueta }: { modo: ModoCorredor; etiqueta: str
           setSel(s);
           emitir(evento);
         }}
+        onCancelar={selAnterior ? () => {
+          setSel(selAnterior);
+          setSelAnterior(null);
+          setVista("plan");
+        } : undefined}
         onVer={() => {
+          setSelAnterior(null);
           const s = completar(dato.solicitudes, sel);
           elegir(s);
           setVistaPlan("dia");

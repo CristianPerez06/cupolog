@@ -1,6 +1,6 @@
 "use client";
 // La vista `ok` de CupoLog.html: el plan confirmado y el cronograma de cada productor.
-import estilos from "@/app/corredor/corredor.module.css";
+import estilos from "./corredor.module.css";
 import { corto, fDiaCorto, plural } from "@/lib/cliente/formato-corredor";
 import { IcOk } from "./iconos";
 import type { RespuestaSugerencias } from "./tipos";

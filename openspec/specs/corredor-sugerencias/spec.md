@@ -61,7 +61,7 @@ Para cada solicitud y día, la pantalla SHALL mostrar los cupos del día (los co
 Cada solicitud SHALL mostrarse en verde si queda cubierta con días firmes (1 y 2), con alta confianza (90 % o más) y productores sin atraso, o si ya está cubierta por lo confirmado; en amarillo si se cubre, pero con algún día tentativo (3 a 7), menos confianza o un productor que se atrasa; y en rojo si no se puede cubrir completa a tiempo. El color MUST verse en el estado del reparto y en el selector de producto del inicio.
 
 #### Scenario: Demo inicial
-- **WHEN** se abre `/corredor` en modo demo sin nada confirmado
+- **WHEN** se abre `/` en modo demo sin nada confirmado
 - **THEN** hay al menos una solicitud de cada color
 
 ### Requirement: Explicación de cada sugerencia
@@ -105,11 +105,15 @@ El corredor SHALL confirmar todo el reparto de una solicitud junto. Si quedan cu
 - **THEN** la API responde 409 con un error y no se guarda ninguna asignación del reparto
 
 ### Requirement: Elegir qué repartir
-La pantalla SHALL empezar en un inicio donde se eligen el lugar de entrega (los 3 puertos), el comprador y el producto, encadenados. En el reparto, los mismos tres selectores MUST estar arriba, y al cambiar cualquiera, el reparto MUST actualizarse sin volver al inicio.
+La pantalla SHALL empezar en un inicio donde se eligen el lugar de entrega (los 3 puertos), el comprador y el producto, encadenados. En el reparto, los mismos tres selectores MUST estar arriba, y al cambiar cualquiera, el reparto MUST actualizarse sin volver al inicio. Si se vuelve al inicio desde un reparto ("Cambiar"), MUST poder cerrarse sin elegir de nuevo (con una X, "Cancelar" o Escape) y volver al reparto que estaba.
 
 #### Scenario: Cambiar de comprador
 - **WHEN** en el reparto el corredor cambia el comprador
 - **THEN** el reparto pasa a la solicitud de ese comprador, con un producto que tenga en ese lugar, sin volver al inicio y conservando las ediciones de la solicitud anterior
+
+#### Scenario: Cancelar el cambio
+- **WHEN** desde un reparto el corredor toca "Cambiar", cambia el lugar de entrega y toca la X
+- **THEN** vuelve al reparto de antes, con la misma solicitud
 
 ### Requirement: Horizonte firme y tentativo
 La pantalla SHALL mostrar los 7 días del horizonte con los días 1 y 2 como firmes y los días 3 a 7 como tentativos, marcados distinto, y los días fuera de la ventana de la solicitud deshabilitados.
@@ -143,5 +147,5 @@ La barra de herramientas SHALL mostrar el selector "Prorrateo / Por puntaje" con
 En modo demo, la pantalla SHALL ofrecer el recorrido guiado del diseño, que se abre solo la primera vez y con el botón "Recorrido". Al empezar, MUST borrar lo confirmado en la demo y volver al inicio. No MUST afectar al modo vivo.
 
 #### Scenario: Primera visita
-- **WHEN** alguien abre `/corredor` en demo por primera vez
+- **WHEN** alguien abre `/` en demo por primera vez
 - **THEN** ve la bienvenida del recorrido y, al seguir los pasos, recorre la elección, el reparto, el cambio de día, el mapa, un ajuste a mano y la confirmación

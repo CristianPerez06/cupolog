@@ -1,4 +1,4 @@
-# Plan: la app del corredor, CupoLog (`/corredor`)
+# Plan: la app del corredor, CupoLog (`/`)
 
 Este plan es autocontenido: se puede llevar a otra sesión o a otro repo con la
 misma base (la app Transitar del productor). Los nombres de archivos y funciones
@@ -27,7 +27,8 @@ app del productor. La app del productor sigue llamándose Transitar.
 
 ## 2. Decisiones cerradas
 
-- **Es otra app, en el mismo repo.** Vive en `/corredor`, con su propio layout y
+- **Es otra app, en el mismo repo.** Es la app por defecto, en `/` (la del
+  productor, Transitar, pasó a `/transitar`), con su propio layout y
   sus componentes. Comparte solo el motor de `lib/`. **No es un monorepo.**
 - **El corredor no acopia.** Si existe una solicitud, existe un lugar con
   capacidad para recibirla. No nos importa de quién es.
@@ -183,8 +184,8 @@ vista principal.
 ```
 app/
   layout.tsx          mínimo (html, body, globals.css); cada app pone su título
-  page.tsx            la app del productor, sin cambios de comportamiento
-  corredor/           layout propio (CupoLog) + reparto (Planificación, postergada)
+  (cupolog)/          CupoLog en "/": layout propio + reparto (Planificación, postergada)
+  transitar/          la app del productor, en "/transitar"
   api/corredor/       sugerencias, asignaciones, ruta, reiniciar (eventos, postergado)
 components/corredor/  componentes nuevos
 data/corredor.ts      solicitudes, lotes e historial de ejemplo
@@ -195,9 +196,9 @@ lib/                  motor compartido + lo nuevo:
   sugerencias         reglas puras, testeables con Vitest
 ```
 
-- Hoy `app/layout.tsx` tiene el título, la descripción y el `themeColor` de la
-  app del productor. Hay que pasarlos a la página del productor para que
-  `/corredor` no los herede.
+- `app/layout.tsx` es mínimo: cada app pone su título, su descripción y su
+  `themeColor`. CupoLog vive en `app/(cupolog)/` (un route group, en `/`) y la
+  app del productor en `app/transitar/`. `/corredor` redirige a `/`.
 - Los estilos de CupoLog van en un CSS Module, con los tokens en la clase del
   contenedor (un CSS Module no acepta `:root`), y las fuentes con `next/font`.
 - Las asignaciones y los eventos se guardan con el mismo patrón que los pins

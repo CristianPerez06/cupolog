@@ -1,6 +1,6 @@
 "use client";
 // La vista Semana de CupoLog.html: lotes × días con los cupos de cada uno.
-import estilos from "@/app/corredor/corredor.module.css";
+import estilos from "./corredor.module.css";
 import { corto, fDiaCorto, fDiaNum, fKm } from "@/lib/cliente/formato-corredor";
 import type { ResultadoSolicitud } from "@/lib/sugerencias";
 import { IcAviso, IcClima, IcKm, IcOk } from "./iconos";

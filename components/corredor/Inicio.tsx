@@ -1,6 +1,7 @@
 "use client";
 // La vista `inicio` de CupoLog.html: lugar de entrega, comprador y producto.
-import estilos from "@/app/corredor/corredor.module.css";
+import { useEffect } from "react";
+import estilos from "./corredor.module.css";
 import { corto, fCupos, fDdMm } from "@/lib/cliente/formato-corredor";
 import { IcGrano, NOMBRE_GRANO } from "./iconos";
 import { compradoresDe, productosDe, type Seleccion } from "./seleccion";
@@ -11,15 +12,34 @@ type Props = {
   sel: Seleccion;
   onCambiar: (s: Seleccion) => void;
   onVer: () => void;
+  /** Si viene de un reparto ("Cambiar"): cerrar sin cambiar nada y volver. */
+  onCancelar?: () => void;
 };
 
-export function Inicio({ dato, sel, onCambiar, onVer }: Props) {
+export function Inicio({ dato, sel, onCambiar, onVer, onCancelar }: Props) {
+  // Escape también cierra, salvo durante el recorrido guiado.
+  useEffect(() => {
+    if (!onCancelar) return;
+    const tecla = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !document.querySelector(`.${estilos.cTip}`)) onCancelar();
+    };
+    addEventListener("keydown", tecla);
+    return () => removeEventListener("keydown", tecla);
+  }, [onCancelar]);
+
   const compradores = sel.destinoId ? compradoresDe(dato.solicitudes, sel.destinoId) : [];
   const productos = sel.exportador ? productosDe(dato.solicitudes, sel.destinoId, sel.exportador) : [];
   const elegida = productos.find((r) => r.solicitud.id === sel.solicitudId);
 
   return (
-    <section className={`${estilos.panel} ${estilos.start}`}>
+    <section className={`${estilos.panel} ${estilos.start}`} style={{ position: "relative" }}>
+      {onCancelar ? (
+        <button type="button" className={estilos.cerrar} onClick={onCancelar} aria-label="Cerrar y volver al reparto" title="Cerrar">
+          <svg className={estilos.ico} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
+            <path d="M4 4l8 8M12 4l-8 8" />
+          </svg>
+        </button>
+      ) : null}
       <div className={estilos.hi}>
         <h1>¿Qué cupos querés repartir?</h1>
         <p>Elegí lugar de entrega, comprador y producto. CupoLog arma el reparto de los próximos 7 días.</p>
@@ -81,9 +101,16 @@ export function Inicio({ dato, sel, onCambiar, onVer }: Props) {
           {elegida ? `${fCupos(elegida.faltan)} pendientes · vence el ${fDdMm(elegida.solicitud.hasta)}` : ""}
         </div>
       </fieldset>
-      <button type="button" className={`${estilos.btn} ${estilos.primary} ${estilos.lg}`} id="verPlan" disabled={!elegida} onClick={onVer}>
-        Ver reparto sugerido
-      </button>
+      <div style={{ display: "flex", gap: 8 }}>
+        {onCancelar ? (
+          <button type="button" className={`${estilos.btn} ${estilos.lg}`} style={{ flex: 1 }} onClick={onCancelar}>
+            Cancelar
+          </button>
+        ) : null}
+        <button type="button" className={`${estilos.btn} ${estilos.primary} ${estilos.lg}`} style={{ flex: 2 }} id="verPlan" disabled={!elegida} onClick={onVer}>
+          Ver reparto sugerido
+        </button>
+      </div>
     </section>
   );
 }

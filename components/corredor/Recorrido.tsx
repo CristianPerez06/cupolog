@@ -4,7 +4,7 @@
 // vuelve al inicio. Los pasos que esperan una acción avanzan cuando la pantalla
 // emite el evento (`emitir`).
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type Ref } from "react";
-import estilos from "@/app/corredor/corredor.module.css";
+import estilos from "./corredor.module.css";
 import { ID_CONTENEDOR } from "./tema";
 
 export type ControlRecorrido = { empezar: () => void; emitir: (evento: string) => void };

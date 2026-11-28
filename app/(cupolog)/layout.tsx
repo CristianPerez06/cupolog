@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Inter, Sora } from "next/font/google";
 import type { ReactNode } from "react";
 import { ID_CONTENEDOR, SCRIPT_TEMA } from "@/components/corredor/tema";
-import estilos from "./corredor.module.css";
+import estilos from "@/components/corredor/corredor.module.css";
 
 // CupoLog, la app del corredor: su título, sus colores claro y oscuro (el --bg
 // de cada tema) y su sistema de diseño, separados de la app del productor.

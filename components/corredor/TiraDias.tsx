@@ -1,6 +1,6 @@
 "use client";
 // La tira de días de CupoLog.html, con 7 días: firmes (1 y 2) y tentativos (3 a 7, rayados).
-import estilos from "@/app/corredor/corredor.module.css";
+import estilos from "./corredor.module.css";
 import { fDiaCorto, fDiaNum, plural } from "@/lib/cliente/formato-corredor";
 import type { ResultadoSolicitud } from "@/lib/sugerencias";
 import { IcAviso, IcOk } from "./iconos";

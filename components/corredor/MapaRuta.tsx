@@ -6,7 +6,7 @@
 import { LngLatBounds, Map as MapLibreMap, Marker, setWorkerUrl, type GeoJSONSource } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useRef, useState } from "react";
-import estilos from "@/app/corredor/corredor.module.css";
+import estilos from "./corredor.module.css";
 import { corto, fDec, fKm, fTiempo } from "@/lib/cliente/formato-corredor";
 import { useJson } from "@/lib/cliente/useJson";
 import { celdaDe } from "@/lib/grilla";
