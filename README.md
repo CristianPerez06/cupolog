@@ -1,10 +1,74 @@
-# transitar
+# CupoLog
 
-Transitar, desde cero: "¿llego hoy al acopio?". Estado de los caminos rurales
-del departamento San Lorenzo (Santa Fe) según la lluvia, ruta en camión con
-menos barro, flete de vuelta, reportes de caminos cortados y alerta de viento.
+**CupoLog le dice al corredor de granos qué lotes cargar cada día para cumplir
+sus cupos a tiempo, aunque llueva.**
 
-El plan se armó como diez cambios de OpenSpec que se aplican **en orden**
+En producción: **https://cupolog.vercel.app/**
+
+## Qué hace
+
+CupoLog es una herramienta de gestión para el corredor de granos del
+departamento San Lorenzo (Santa Fe). Después de una tormenta, la tierra queda
+en rojo y no hay ruta alternativa: lo que importa no es **por dónde** ir, sino
+**cuándo** y **desde qué lote**. CupoLog cruza las solicitudes de entrega con
+los lotes de los productores y el pronóstico de lluvia, y propone el reparto.
+
+- **Solicitudes y lotes.** Cada solicitud tiene un lugar de entrega (los puertos
+  de San Lorenzo, Pto. Gral. San Martín y Timbúes), un comprador, un grano, las
+  toneladas y una ventana de fechas. La unidad es el cupo: un camión de 30 t.
+- **Salida por día.** Para cada lote, destino y uno de los próximos 7 días,
+  calcula la probabilidad de salir sin barro, el barro típico, los km y el
+  tiempo de viaje, con el pronóstico por ensamble de Open-Meteo y la red de
+  caminos de OSM.
+- **Sugerencias de reparto.** Atiende las solicitudes por vencimiento y propone
+  a qué lotes darles los cupos de cada día, explicando por qué: reparte el
+  riesgo entre celdas de lluvia, usa lotes secos para lo urgente, prefiere días
+  firmes y productores que cumplen, y avisa la merma por humedad. Las
+  solicitudes que no llegan quedan en rojo con el motivo.
+- **Ajuste y confirmación.** El corredor ve los cupos del día, el ranking de
+  lotes (con el clima, el estado del camino y el camino en el mapa) y la vista
+  de la semana, ajusta a mano y confirma las asignaciones en bloque.
+- **Demo y vivo.** `?modo=demo` (por defecto) usa una tormenta real congelada
+  (17/08/2025) y un recorrido guiado; `?modo=vivo` usa el pronóstico de hoy.
+
+### Transitar, la app del productor
+
+En [`/transitar`](https://cupolog.vercel.app/transitar) sigue la primera app,
+Transitar: "¿llego hoy al acopio?". Estado de los caminos rurales según la
+lluvia, ruta en camión con menos barro, flete de vuelta, reportes de caminos
+cortados y alerta de viento. CupoLog reusa su motor (`lib/`).
+
+## Tecnologías
+
+- **[Next.js 16](https://nextjs.org/)** (App Router y route handlers en
+  `app/api/`), **React 19** y **TypeScript**.
+- **[MapLibre GL](https://maplibre.org/)** para los mapas.
+- **[Supabase](https://supabase.com/)** (opcional) para pins, asignaciones y
+  eventos; sin configurarlo, se guardan en memoria y en `.data/`. Esquema en
+  [`supabase/schema.sql`](supabase/schema.sql).
+- **Datos abiertos:** red de caminos de [OpenStreetMap](https://www.openstreetmap.org/)
+  (Overpass), lluvia, pronóstico por ensamble (GFS) y viento de
+  [Open-Meteo](https://open-meteo.com/), y ruteo en camión con
+  [Valhalla](https://valhalla.github.io/valhalla/) (instancia pública de FOSSGIS).
+- **[Vitest](https://vitest.dev/)**, Testing Library y happy-dom para los tests.
+- **pnpm** y **[OpenSpec](https://github.com/Fission-AI/OpenSpec)** para planificar
+  cada cambio.
+- Deploy en **[Vercel](https://vercel.com/)**.
+
+## Desarrollo
+
+```sh
+pnpm install
+pnpm dev        # http://localhost:3000 (CupoLog) y /transitar
+pnpm test
+pnpm typecheck
+```
+
+Todas las variables de entorno son opcionales: ver [`.env.example`](.env.example).
+
+## Cambios de OpenSpec
+
+El plan se armó como cambios de OpenSpec que se aplican **en orden**
 (cada uno asume aplicados los anteriores). Los aplicados quedan en
 [`openspec/changes/archive/`](openspec/changes/archive) y sus specs en
 [`openspec/specs/`](openspec/specs).
@@ -21,8 +85,14 @@ El plan se armó como diez cambios de OpenSpec que se aplican **en orden**
 | 08 | `flete-de-vuelta` | Cargas ordenadas por desvío con el barro del día |
 | 09 | `casos-demo` | `?demo=realista\|optimista` y respaldo grabado de Valhalla |
 | 10 | `alerta-de-viento` | Viento cruzado, aviso de vuelco y hora de salida |
+| 11 | `corredor-pronostico` | Pronóstico por ensamble a 7 días y escenario congelado para la demo |
+| 12 | `corredor-salida-por-dia` | Tabla lote × día desde cada destino |
+| 13 | `corredor-datos` | Modelo, datos de ejemplo, almacén y sistema de diseño de CupoLog |
+| 14 | `corredor-sugerencias` | Reparto de cupos, ranking de lotes y pantalla de CupoLog |
+| 15 | `corredor-planificacion` | Seguimiento de las asignaciones (postergado) |
+| 16 | `corredor-dias-sin-cupos` | Días sin cupos deshabilitados (en curso) |
 
-## Cómo aplicarlos
+### Cómo aplicarlos
 
 Para cada cambio, en orden:
 
