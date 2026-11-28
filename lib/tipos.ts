@@ -51,3 +51,16 @@ export type Tramo = {
   coords: [number, number][];
   bbox: [oeste: number, sur: number, este: number, norte: number];
 };
+
+/** Tipo de reporte de un usuario sobre un camino. */
+export type TipoPin = "cortado" | "barro";
+
+/** Reporte de un usuario: un punto con su tipo (llegan en el cambio 07). */
+export type Pin = {
+  id: string;
+  lat: number;
+  lon: number;
+  tipo: TipoPin;
+  nota: string | null;
+  creado_en: string;
+};

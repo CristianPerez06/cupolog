@@ -1,10 +1,12 @@
-// Datos del servidor: la lluvia de hoy (Open-Meteo, una hora en memoria) y la
-// de los escenarios históricos (public/lluvia/<fecha>.json).
+// Datos del servidor: la red de caminos, la lluvia de hoy (Open-Meteo, una hora
+// en memoria), la de los escenarios históricos (public/lluvia/<fecha>.json) y
+// el estado de cada tramo.
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ESCENARIOS } from "@/data/demo";
+import { aTramos, estados, type CaminosGeoJSON } from "@/lib/caminos";
 import { celdasGrilla } from "@/lib/grilla";
-import type { ArchivoLluvia, EscenarioId, Lluvias } from "@/lib/tipos";
+import type { ArchivoLluvia, EscenarioId, Estado, Lluvias, Pin, Tramo } from "@/lib/tipos";
 
 const UNA_HORA = 60 * 60 * 1000;
 const TIMEOUT_MS = 6000;
@@ -89,4 +91,23 @@ export async function lluvia(escenario: EscenarioId): Promise<ArchivoLluvia> {
     historicas.set(escenario, archivo);
   }
   return archivo;
+}
+
+let red: Promise<Tramo[]> | null = null;
+
+/** La red de caminos, leída de public/caminos.geojson una sola vez. */
+export function caminos(): Promise<Tramo[]> {
+  red ??= readFile(join(process.cwd(), "public", "caminos.geojson"), "utf8")
+    .then((texto) => aTramos(JSON.parse(texto) as CaminosGeoJSON))
+    .catch((error) => {
+      red = null;
+      throw error;
+    });
+  return red;
+}
+
+/** Estado de cada tramo para un escenario y unos pins, indexado por `props.id`. */
+export async function estadosDe(escenario: EscenarioId, pins: Pin[] = []): Promise<Estado[]> {
+  const [tramos, archivo] = await Promise.all([caminos(), lluvia(escenario)]);
+  return estados(tramos, archivo, pins);
 }
