@@ -161,18 +161,24 @@ describe("plan base", () => {
     expect(s.frase).toBe("Traé a Pérez Hnos. hoy: mañana llueve 22 mm y su camino tarda 3 días en secarse");
   });
 
-  it("plan B para una de baja confianza, sin consumirlo", () => {
+  it("plan B del mismo día para una de baja confianza, sin consumirlo", () => {
+    // "otra" va primero (mismo vencimiento, id menor) y se lleva a "c" (95 % el día 5).
     const r = sugerir(entrada({
       solicitudes: [solicitud("s", 1, 1, 7), solicitud("otra", 1, 1, 7)],
-      lotes: [lote("a", 1), lote("b", 1)],
-      filas: { a: { probs: [0, 0, 0, 0.82, 1, 1, 1] }, b: { probs: [0, 0, 0, 0, 0.85, 1, 1] } },
+      lotes: [lote("a", 1), lote("b", 1), lote("c", 1)],
+      filas: {
+        a: { probs: [0, 0, 0, 0.82, 1, 1, 1] },
+        b: { probs: [0, 0, 0, 0.81, 1, 1, 1] },
+        c: { probs: [0, 0, 0, 0, 0.95, 1, 1] },
+      },
     }));
+    expect(sugeridas(de(r, "otra"))).toEqual([{ lote: "c", dia: 5, cupos: 1 }]);
     const s = de(r, "s");
     const [sug] = s.dias[3].sugeridas;
     expect(sug.loteId).toBe("a");
-    expect(sug.planB).toMatchObject({ loteId: "b", dia: 5 });
-    // El plan B no se consume: "otra" puede usar b.
-    expect(sugeridas(de(r, "otra"))).toEqual([{ lote: "b", dia: 5, cupos: 1 }]);
+    // El plan B es un lote que carga el mismo día 4, y no se consume.
+    expect(sug.planB).toMatchObject({ loteId: "b", dia: 4 });
+    expect(r.flatMap(sugeridas).some((x) => x.lote === "b")).toBe(false);
   });
 
   it("dos destinos con probabilidades distintas", () => {
@@ -331,5 +337,97 @@ describe("ranking del día", () => {
     expect(ultimo.nota).toBe("Camino con barro: sale el viernes");
     const dia2 = s.dias[1].ranking.find((f) => f.loteId === "tierra")!;
     expect(ultimo.mov).toBe(dia2.rank - ultimo.rank);
+  });
+});
+
+describe("tope de cupos por día", () => {
+  const porDia = (r: ResultadoSolicitud) => r.dias.map((d) => d.cupos);
+  const dos = {
+    lotes: [lote("a", 5), lote("b", 5)],
+    filas: { a: { probs: SECO, celda: "r1c1" }, b: { probs: SECO, celda: "r3c3" } },
+  };
+
+  it("reparte en varios días desde el primero: 3, 3, 3, 1", () => {
+    const r = sugerir(entrada({ ...dos, solicitudes: [solicitud("s", 10, 1, 7, { cuposPorDia: 3 })] }));
+    expect(porDia(de(r, "s"))).toEqual([3, 3, 3, 1, 0, 0, 0]);
+  });
+
+  it("un día con barro queda en 0 y el resto pasa a los siguientes", () => {
+    const barro = [1, 0, 1, 1, 1, 1, 1];
+    const r = sugerir(entrada({
+      solicitudes: [solicitud("s", 10, 1, 7, { cuposPorDia: 3 })],
+      lotes: dos.lotes,
+      filas: { a: { probs: barro, celda: "r1c1" }, b: { probs: barro, celda: "r3c3" } },
+    }));
+    expect(porDia(de(r, "s"))).toEqual([3, 0, 3, 3, 1, 0, 0]);
+  });
+
+  it("un lote con más cupos que el tope sigue en el día siguiente", () => {
+    const r = sugerir(entrada({
+      solicitudes: [solicitud("s", 4, 1, 7, { cuposPorDia: 3 })],
+      lotes: [lote("a", 4)],
+      filas: { a: { probs: SECO } },
+    }));
+    expect(sugeridas(de(r, "s"))).toEqual([{ lote: "a", dia: 1, cupos: 3 }, { lote: "a", dia: 2, cupos: 1 }]);
+  });
+
+  it("lo confirmado cuenta para el tope del día", () => {
+    const r = sugerir(entrada({
+      ...dos,
+      solicitudes: [solicitud("s", 6, 1, 7, { cuposPorDia: 3 })],
+      asignaciones: [asignacion("s", "a", 2, 1)],
+    }));
+    const s = de(r, "s");
+    expect(s.dias[0].cupos).toBe(3);
+    expect(s.dias[0].sugeridas.reduce((t, x) => t + x.cupos, 0)).toBe(1);
+    expect(porDia(s)).toEqual([3, 3, 0, 0, 0, 0, 0]);
+  });
+
+  it("sin tope, cada lote va a su primer día, como antes", () => {
+    const r = sugerir(entrada({ ...dos, solicitudes: [solicitud("s", 10, 1, 7)] }));
+    expect(porDia(de(r, "s"))).toEqual([10, 0, 0, 0, 0, 0, 0]);
+  });
+
+  it("rojo por tope: con su motivo y sin consumir lotes", () => {
+    const r = sugerir(entrada({
+      solicitudes: [solicitud("s", 10, 1, 2, { cuposPorDia: 3 }), solicitud("otra", 10, 1, 7)],
+      lotes: [lote("a", 10)],
+      filas: { a: { probs: SECO } },
+    }));
+    const s = de(r, "s");
+    expect(s.semaforo).toBe("rojo");
+    expect(s.motivo).toBe("Con 3 cupos por día, hasta el vencimiento entran 6 de 10 cupos");
+    expect(porDia(s)).toEqual([0, 0, 0, 0, 0, 0, 0]);
+    expect(sugeridas(de(r, "otra"))).toEqual([{ lote: "a", dia: 1, cupos: 10 }]);
+  });
+
+  it("si los lotes no alcanzan, el motivo es el de los lotes aunque haya tope", () => {
+    const r = sugerir(entrada({
+      solicitudes: [solicitud("s", 6, 1, 7, { cuposPorDia: 3 })],
+      lotes: [lote("a", 4)],
+      filas: { a: { probs: SECO } },
+    }));
+    expect(de(r, "s").motivo).toBe("Con los lotes que salen a tiempo se juntan 4 de 6 cupos");
+  });
+
+  it("las ediciones no pasan el tope del día", () => {
+    const r = sugerir(entrada({ ...dos, solicitudes: [solicitud("s", 10, 1, 7, { cuposPorDia: 3 })], ediciones: { s: { 1: { a: 5 } } } }));
+    const d = de(r, "s").dias[0];
+    expect(d.cupos).toBe(3);
+    expect(d.sugeridas.reduce((t, x) => t + x.cupos, 0)).toBe(3);
+  });
+
+  it("caso documentado: el greedy en seco da rojo aunque un reparto mejor entraba", () => {
+    // Con 1 cupo por día y ventana de 2 días: "a" sale los dos días y "b" solo
+    // el día 1. El greedy pone a "a" el día 1 (más probabilidad) y "b" se queda
+    // sin día; lo óptimo era "b" el día 1 y "a" el día 2.
+    const r = sugerir(entrada({
+      solicitudes: [solicitud("s", 2, 1, 2, { cuposPorDia: 1 })],
+      lotes: [lote("a", 1), lote("b", 1)],
+      filas: { a: { probs: SECO, celda: "r1c1" }, b: { probs: [0.9, 0, 0, 0, 0, 0, 0], celda: "r3c3" } },
+    }));
+    const s = de(r, "s");
+    expect(s.semaforo).toBe("rojo");
+    expect(s.motivo).toBe("Con 1 cupo por día, hasta el vencimiento entran 1 de 2 cupos");
   });
 });

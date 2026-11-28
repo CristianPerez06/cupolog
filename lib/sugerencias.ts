@@ -10,7 +10,7 @@ import {
 
 export const UMBRAL = 0.8;
 export const ALTA_CONFIANZA = 0.9;
-/** Los días 1 y 2 son firmes; del 3 al 7, tentativos. */
+/** Los días 1 y 2 tienen el pronóstico más seguro: las reglas los prefieren y el verde los pide. */
 export const DIAS_FIRMES = 2;
 /** Una solicitud es urgente si vence en el día 3 o antes. */
 export const DIAS_URGENTE = 3;
@@ -62,7 +62,6 @@ export type Sugerencia = {
   dia: number;
   fecha: string;
   prob: number;
-  firme: boolean;
   editada: boolean;
   celda: string;
   km: number | null;
@@ -98,7 +97,6 @@ export type FilaRanking = {
 export type DiaPlan = {
   dia: number;
   fecha: string;
-  firme: boolean;
   enVentana: boolean;
   /** Los cupos del día: confirmados más los que sugiere el plan sin ediciones. */
   cupos: number;
@@ -180,10 +178,18 @@ export function confiabilidad(historial: EntregaHistorica[], productor: string):
 export function fechaComprometible(
   probs: number[], desdeDia: number, hastaDia: number, umbral: number, corrimiento: number,
 ): number | null {
+  return diasComprometibles(probs, desdeDia, hastaDia, umbral, corrimiento)[0] ?? null;
+}
+
+/** Todos los días `d` de la ventana con `prob(d) ≥ umbral` y `d + corrimiento ≤ hastaDia`, en orden. */
+export function diasComprometibles(
+  probs: number[], desdeDia: number, hastaDia: number, umbral: number, corrimiento: number,
+): number[] {
+  const dias: number[] = [];
   for (let d = Math.max(1, desdeDia); d <= Math.min(DIAS, hastaDia); d++) {
-    if ((probs[d - 1] ?? 0) >= umbral && d + corrimiento <= hastaDia) return d;
+    if ((probs[d - 1] ?? 0) >= umbral && d + corrimiento <= hastaDia) dias.push(d);
   }
-  return null;
+  return dias;
 }
 
 /**
@@ -259,8 +265,49 @@ type Asignado = { loteId: string; dia: number; cupos: number };
 /** Lo que dio el plan base para una solicitud. */
 type Base = { rojo: boolean; motivo: string | null; asignados: Asignado[] };
 
+/**
+ * El greedy de una solicitud: en cada vuelta, cada lote con libres es candidato
+ * en su primer día comprometible que todavía tiene lugar bajo el tope (contando
+ * lo confirmado ese día), y se elige el mejor por `clave()`. Sin tope, ese día
+ * es siempre el primero comprometible. Consume `libres`.
+ */
+function elegir(
+  c: Contexto, s: Solicitud, v: Ventana, falta: number, dias: Map<string, number[]>,
+  libres: Map<string, number>, confirmadosDia: number[],
+): Asignado[] {
+  const tope = s.cuposPorDia ?? Infinity;
+  const usadoDia = Array<number>(DIAS).fill(0);
+  const lugar = (dia: number) => Math.max(0, tope - confirmadosDia[dia - 1] - usadoDia[dia - 1]);
+  const asignados: Asignado[] = [];
+  const celdas = new Set<string>();
+  let resta = falta;
+  while (resta > 0) {
+    const candidatos: { loteId: string; dia: number }[] = [];
+    for (const [loteId, ds] of dias) {
+      if ((libres.get(loteId) ?? 0) <= 0) continue;
+      const dia = ds.find((d) => lugar(d) > 0);
+      if (dia != null) candidatos.push({ loteId, dia });
+    }
+    if (candidatos.length === 0) break;
+    candidatos.sort((a, b) => comparar(clave(c, s, v, a.loteId, a.dia, celdas), clave(c, s, v, b.loteId, b.dia, celdas)));
+    const elegido = candidatos[0];
+    const n = Math.min(libres.get(elegido.loteId)!, resta, lugar(elegido.dia));
+    asignados.push({ loteId: elegido.loteId, dia: elegido.dia, cupos: n });
+    libres.set(elegido.loteId, libres.get(elegido.loteId)! - n);
+    usadoDia[elegido.dia - 1] += n;
+    celdas.add(salidaDe(c, elegido.loteId, s.destinoId)?.celda ?? "");
+    resta -= n;
+  }
+  return asignados;
+}
+
+const cuposTexto = (n: number) => (n === 1 ? "cupo" : "cupos");
+
 /** El plan base (sin ediciones): greedy por vencimiento. Consume `libres`. */
-function planBase(c: Contexto, orden: Solicitud[], faltan: Map<string, number>, libres: Map<string, number>): Map<string, Base> {
+function planBase(
+  c: Contexto, orden: Solicitud[], faltan: Map<string, number>, libres: Map<string, number>,
+  confirmadosDia: Map<string, number[]>,
+): Map<string, Base> {
   const resultado = new Map<string, Base>();
   for (const s of orden) {
     const falta = faltan.get(s.id)!;
@@ -269,39 +316,38 @@ function planBase(c: Contexto, orden: Solicitud[], faltan: Map<string, number>, 
       resultado.set(s.id, { rojo: false, motivo: null, asignados: [] });
       continue;
     }
-    // Candidatos: mismo grano, libres, en la red y con fecha comprometible.
-    const candidatos: { loteId: string; dia: number }[] = [];
+    // Los días comprometibles de cada lote del mismo grano, en la red y con libres.
+    const dias = new Map<string, number[]>();
     for (const [loteId, i] of c.info) {
       if (i.lote.grano !== s.grano || (libres.get(loteId) ?? 0) <= 0) continue;
       const salida = i.salidas[s.destinoId];
       if (!salida?.enRed) continue;
-      const dia = fechaComprometible(salida.dias.map((d) => d.prob), v.desdeDia, v.hastaDia, c.e.umbral, i.corrimiento);
-      if (dia != null) candidatos.push({ loteId, dia });
+      const ds = diasComprometibles(salida.dias.map((d) => d.prob), v.desdeDia, v.hastaDia, c.e.umbral, i.corrimiento);
+      if (ds.length) dias.set(loteId, ds);
     }
-    const juntan = candidatos.reduce((t, x) => t + libres.get(x.loteId)!, 0);
+    const juntan = [...dias.keys()].reduce((t, id) => t + libres.get(id)!, 0);
     if (juntan < falta) {
       // No se puede cubrir completa: queda en rojo y no consume lotes.
       resultado.set(s.id, {
         rojo: true,
-        motivo: `Con los lotes que salen a tiempo se juntan ${juntan} de ${falta} ${falta === 1 ? "cupo" : "cupos"}`,
+        motivo: `Con los lotes que salen a tiempo se juntan ${juntan} de ${falta} ${cuposTexto(falta)}`,
         asignados: [],
       });
       continue;
     }
-    const asignados: Asignado[] = [];
-    const celdas = new Set<string>();
-    let resta = falta;
-    const pendientes = [...candidatos];
-    while (resta > 0 && pendientes.length) {
-      pendientes.sort((a, b) => comparar(clave(c, s, v, a.loteId, a.dia, celdas), clave(c, s, v, b.loteId, b.dia, celdas)));
-      const elegido = pendientes.shift()!;
-      const n = Math.min(libres.get(elegido.loteId)!, resta);
-      asignados.push({ loteId: elegido.loteId, dia: elegido.dia, cupos: n });
-      libres.set(elegido.loteId, libres.get(elegido.loteId)! - n);
-      celdas.add(salidaDe(c, elegido.loteId, s.destinoId)?.celda ?? "");
-      resta -= n;
+    // Los lotes alcanzan; con el tope, puede que no entren en la ventana. Se
+    // prueba en seco, sin consumir.
+    const conf = confirmadosDia.get(s.id) ?? Array<number>(DIAS).fill(0);
+    const entran = elegir(c, s, v, falta, dias, new Map(libres), conf).reduce((t, a) => t + a.cupos, 0);
+    if (entran < falta) {
+      resultado.set(s.id, {
+        rojo: true,
+        motivo: `Con ${s.cuposPorDia} ${cuposTexto(s.cuposPorDia ?? 0)} por día, hasta el vencimiento entran ${entran} de ${falta} ${cuposTexto(falta)}`,
+        asignados: [],
+      });
+      continue;
     }
-    resultado.set(s.id, { rojo: false, motivo: null, asignados });
+    resultado.set(s.id, { rojo: false, motivo: null, asignados: elegir(c, s, v, falta, dias, libres, conf) });
   }
   return resultado;
 }
@@ -514,24 +560,22 @@ export function rankingDelDia(
 
 // --- plan B ---
 
+/** Un lote de reemplazo que puede cargar el mismo día: cambiarlo no mueve los cupos del día. */
 function planB(c: Contexto, s: Solicitud, v: Ventana, sug: Asignado, usados: Set<string>, libres: Map<string, number>): PlanB | null {
-  let mejor: { loteId: string; dia: number; k: (number | string)[] } | null = null;
+  let mejor: { loteId: string; k: (number | string)[] } | null = null;
   for (const [loteId, i] of c.info) {
     if (i.lote.grano !== s.grano || usados.has(loteId) || (libres.get(loteId) ?? 0) <= 0) continue;
-    const salida = i.salidas[s.destinoId];
-    if (!salida?.enRed) continue;
-    const dia = fechaComprometible(salida.dias.map((d) => d.prob), v.desdeDia, v.hastaDia, c.e.umbral, i.corrimiento);
-    if (dia == null) continue;
+    if (motivoFuera(c, loteId, s, v, sug.dia)) continue;
     // Preferir los que cubren todos los cupos de la sugerencia.
-    const k = [(libres.get(loteId) ?? 0) >= sug.cupos ? 0 : 1, ...clave(c, s, v, loteId, dia, new Set())];
-    if (!mejor || comparar(k, mejor.k) < 0) mejor = { loteId, dia, k };
+    const k = [(libres.get(loteId) ?? 0) >= sug.cupos ? 0 : 1, ...clave(c, s, v, loteId, sug.dia, new Set())];
+    if (!mejor || comparar(k, mejor.k) < 0) mejor = { loteId, k };
   }
   if (!mejor) return null;
   return {
     loteId: mejor.loteId,
     productor: c.info.get(mejor.loteId)!.lote.productor,
-    dia: mejor.dia,
-    prob: probDe(c, mejor.loteId, s.destinoId, mejor.dia),
+    dia: sug.dia,
+    prob: probDe(c, mejor.loteId, s.destinoId, sug.dia),
     libres: libres.get(mejor.loteId) ?? 0,
   };
 }
@@ -571,17 +615,19 @@ export function sugerir(e: EntradaSugerencias): ResultadoSolicitud[] {
   }
 
   const orden = [...e.solicitudes].sort((a, b) => a.hasta.localeCompare(b.hasta) || b.toneladas - a.toneladas || a.id.localeCompare(b.id));
-  const base = planBase(c, orden, faltan, new Map(libresIniciales));
+  const confirmadosDia = new Map<string, number[]>();
+  for (const s of orden) {
+    const conf = Array<number>(DIAS).fill(0);
+    for (const a of confirmadosPorSolicitud.get(s.id) ?? []) if (a.dia >= 1 && a.dia <= DIAS) conf[a.dia - 1] += a.cupos;
+    confirmadosDia.set(s.id, conf);
+  }
+  const base = planBase(c, orden, faltan, new Map(libresIniciales), confirmadosDia);
 
   // Los cupos del día: confirmados más los del plan base. No cambian al editar.
   const cuposDia = new Map<string, number[]>();
-  const confirmadosDia = new Map<string, number[]>();
   for (const s of orden) {
-    const conf = Array(DIAS).fill(0);
-    for (const a of confirmadosPorSolicitud.get(s.id) ?? []) if (a.dia >= 1 && a.dia <= DIAS) conf[a.dia - 1] += a.cupos;
-    const total = [...conf];
+    const total = [...confirmadosDia.get(s.id)!];
     for (const a of base.get(s.id)!.asignados) total[a.dia - 1] += a.cupos;
-    confirmadosDia.set(s.id, conf);
     cuposDia.set(s.id, total);
   }
 
@@ -605,7 +651,7 @@ export function sugerir(e: EntradaSugerencias): ResultadoSolicitud[] {
       const baja = a.dia > DIAS_FIRMES || prob < ALTA_CONFIANZA || i.corrimiento > 0;
       return {
         loteId: a.loteId, productor: i.lote.productor, cupos: a.cupos, dia: a.dia, fecha: fechaDeDia(e.fecha, a.dia),
-        prob, firme: a.dia <= DIAS_FIRMES, editada: editados.has(a.dia), celda: salida.celda,
+        prob, editada: editados.has(a.dia), celda: salida.celda,
         km: sd?.largoM != null ? Math.round(sd.largoM / 100) / 10 : null, minutos: sd?.minutos ?? null,
         merma: i.merma, entregaEsperada: a.dia + i.corrimiento, frase, motivos,
         // El plan B no se consume: se mira con lo libre después de lo confirmado,
@@ -636,7 +682,7 @@ export function sugerir(e: EntradaSugerencias): ResultadoSolicitud[] {
       const ranking: FilaRanking[] = enVentana ? rankingDelDia(c, s, v, dia, f.asignados, b.asignados, confHoy, libres, anterior) : [];
       if (enVentana) anterior = new Map(ranking.map((r) => [r.loteId, r.rank]));
       dias.push({
-        dia, fecha: fechaDeDia(e.fecha, dia), firme: dia <= DIAS_FIRMES, enVentana,
+        dia, fecha: fechaDeDia(e.fecha, dia), enVentana,
         cupos: cuposDia.get(s.id)![dia - 1],
         confirmados: [...confHoy].map(([loteId, n]) => ({ loteId, cupos: n })),
         sugeridas: asignadosHoy.map(aSugerencia),

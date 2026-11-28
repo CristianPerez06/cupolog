@@ -3,19 +3,20 @@
 // un camión de 30 t) y las ventanas son relativas al día 1 del pronóstico, para
 // que sirvan igual en la demo (día 1 = 17/08/2025) y en vivo (día 1 = hoy).
 //
-// Cifras del demo (escenario congelado del 17/08/2025, tabla del cambio 12, sin
-// nada confirmado):
+// Cifras del demo (escenario congelado del 17/08/2025, tabla del cambio 12, con
+// los cupos por día del cambio 17 y sin nada confirmado):
 // - Rojo: sorgo en Pto. Gral. San Martín (se juntan 4 de 6 cupos), maíz en San
-//   Lorenzo (5 de 8) y trigo en Timbúes (6 de 7): vencen antes de que se sequen
+//   Lorenzo (6 de 8) y trigo en Timbúes (6 de 7): vencen antes de que se sequen
 //   los caminos de la tormenta del martes 19/08.
-// - Amarillo: trigo en San Lorenzo, que empieza el día 4 y carga el viernes 22
-//   (día tentativo).
-// - Verde: las otras cuatro, que cargan el domingo 17 o el lunes 18.
+// - Amarillo: trigo en San Lorenzo (3 por día: 3 el viernes 22 y 2 el sábado
+//   23, días tentativos) y la soja del guion (abajo).
+// - Verde: soja en San Lorenzo (3 + 3, domingo y lunes), maíz en Pto. Gral.
+//   San Martín (2 + 2) y soja en Timbúes (2 + 1).
 // - Guion del recorrido: soja de Agroexport Rosario en Pto. Gral. San Martín
-//   (sol-04). El lunes 18 reparte 10 cupos entre 5 lotes y deja 2 en fila (para
-//   el −/+); el martes 19 los 12 lotes de soja tienen barro. Los días 3 a 7
-//   no tienen cupos, así que aparecen deshabilitados en la tira de días y el
-//   recorrido ya no pasa por el martes (cambio 16).
+//   (sol-04), 4 cupos por día. El lunes 18 reparte 4 cupos entre 2 lotes y
+//   deja 4 aptos en fila (para el −/+); del martes 19 al jueves 21 la tormenta
+//   deja con barro a todos los lotes de soja (días en 0, deshabilitados), y el
+//   viernes 22 y el sábado 23 carga 4 y 2. El recorrido no pasa por el martes.
 import { ACOPIOS } from "@/data/demo";
 import type { EntregaHistorica, Grano, Lote, Solicitud } from "@/lib/tipos-corredor";
 import type { Acopio } from "@/lib/tipos";
@@ -47,14 +48,14 @@ export type SolicitudBase = Omit<Solicitud, "desde" | "hasta"> & { desdeDia: num
 // día 3 en la demo), medias (3 a 5) y largas (2 a 7). La de sorgo tiene pocos
 // lotes a propósito: queda en rojo.
 export const SOLICITUDES_BASE: SolicitudBase[] = [
-  { id: "sol-01", destinoId: "puerto-sl", exportador: "Exportadora del Litoral (ejemplo)", grano: "soja", toneladas: 180, desdeDia: 1, hastaDia: 2 },
-  { id: "sol-02", destinoId: "puerto-sl", exportador: "Exportadora del Litoral (ejemplo)", grano: "maiz", toneladas: 240, desdeDia: 3, hastaDia: 5 },
-  { id: "sol-03", destinoId: "puerto-sl", exportador: "Granos del Paraná (ejemplo)", grano: "trigo", toneladas: 150, desdeDia: 4, hastaDia: 7 },
-  { id: "sol-04", destinoId: "puerto-pgsm", exportador: "Agroexport Rosario (ejemplo)", grano: "soja", toneladas: 300, desdeDia: 2, hastaDia: 7 },
-  { id: "sol-05", destinoId: "puerto-pgsm", exportador: "Granos del Paraná (ejemplo)", grano: "maiz", toneladas: 120, desdeDia: 1, hastaDia: 3 },
-  { id: "sol-06", destinoId: "puerto-pgsm", exportador: "Cerealera del Sur (ejemplo)", grano: "sorgo", toneladas: 180, desdeDia: 1, hastaDia: 4 },
-  { id: "sol-07", destinoId: "puerto-timbues", exportador: "Cerealera del Sur (ejemplo)", grano: "soja", toneladas: 90, desdeDia: 1, hastaDia: 3 },
-  { id: "sol-08", destinoId: "puerto-timbues", exportador: "Agroexport Rosario (ejemplo)", grano: "trigo", toneladas: 210, desdeDia: 3, hastaDia: 5 },
+  { id: "sol-01", destinoId: "puerto-sl", exportador: "Exportadora del Litoral (ejemplo)", grano: "soja", toneladas: 180, cuposPorDia: 3, desdeDia: 1, hastaDia: 2 },
+  { id: "sol-02", destinoId: "puerto-sl", exportador: "Exportadora del Litoral (ejemplo)", grano: "maiz", toneladas: 240, cuposPorDia: 3, desdeDia: 3, hastaDia: 5 },
+  { id: "sol-03", destinoId: "puerto-sl", exportador: "Granos del Paraná (ejemplo)", grano: "trigo", toneladas: 150, cuposPorDia: 3, desdeDia: 4, hastaDia: 7 },
+  { id: "sol-04", destinoId: "puerto-pgsm", exportador: "Agroexport Rosario (ejemplo)", grano: "soja", toneladas: 300, cuposPorDia: 4, desdeDia: 2, hastaDia: 7 },
+  { id: "sol-05", destinoId: "puerto-pgsm", exportador: "Granos del Paraná (ejemplo)", grano: "maiz", toneladas: 120, cuposPorDia: 2, desdeDia: 1, hastaDia: 3 },
+  { id: "sol-06", destinoId: "puerto-pgsm", exportador: "Cerealera del Sur (ejemplo)", grano: "sorgo", toneladas: 180, cuposPorDia: 2, desdeDia: 1, hastaDia: 4 },
+  { id: "sol-07", destinoId: "puerto-timbues", exportador: "Cerealera del Sur (ejemplo)", grano: "soja", toneladas: 90, cuposPorDia: 2, desdeDia: 1, hastaDia: 3 },
+  { id: "sol-08", destinoId: "puerto-timbues", exportador: "Agroexport Rosario (ejemplo)", grano: "trigo", toneladas: 210, cuposPorDia: 3, desdeDia: 3, hastaDia: 5 },
 ];
 
 /** La fecha AAAA-MM-DD corrida `dias` días. */

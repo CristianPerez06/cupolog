@@ -22,7 +22,7 @@ export function VistaSemana({ dato, r, onElegir }: { dato: RespuestaSugerencias;
             <tr>
               <th><span className={estilos.small}>Lote</span></th>
               {r.dias.map((d) => (
-                <th key={d.dia} className={d.firme ? "" : estilos.tent} title={d.firme ? "Día firme" : "Día tentativo"}>
+                <th key={d.dia}>
                   <div className={estilos.gd}>{fDiaCorto(d.fecha)} <span>{fDiaNum(d.fecha)}</span></div>
                   <div className={estilos.gc}>{d.enVentana ? d.cupos : "–"}</div>
                 </th>
@@ -64,7 +64,7 @@ export function VistaSemana({ dato, r, onElegir }: { dato: RespuestaSugerencias;
         </table>
       </div>
       <div className={estilos.small} style={{ padding: "10px 16px" }}>
-        Tocá un lote para ver su ruta en la vista Por día. Los días rayados son tentativos.
+        Tocá un lote para ver su ruta en la vista Por día.
       </div>
     </section>
   );

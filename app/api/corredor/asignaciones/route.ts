@@ -53,6 +53,21 @@ export async function POST(request: Request) {
       const quedan = libres.get(loteId) ?? 0;
       if (n > quedan) return error(`Al lote ${loteId} le quedan ${quedan} cupos libres y se piden ${n}`, 409);
     }
+    // Tope de cupos por día: lo que se confirma más lo ya confirmado ese día.
+    if (solicitud.cuposPorDia != null) {
+      const porDia = new Map<number, number>();
+      for (const a of ctx.asignaciones) {
+        if (a.solicitudId !== solicitud.id || a.estado === "quitada") continue;
+        const dia = diaDe(ctx.fecha, a.dia);
+        porDia.set(dia, (porDia.get(dia) ?? 0) + a.toneladas / TN_CAMION);
+      }
+      for (const it of items) porDia.set(it.dia, (porDia.get(it.dia) ?? 0) + it.cupos);
+      for (const [dia, n] of porDia) {
+        if (n > solicitud.cuposPorDia && items.some((it) => it.dia === dia)) {
+          return error(`El día ${dia} la solicitud recibe ${solicitud.cuposPorDia} cupos y se piden ${n}`, 409);
+        }
+      }
+    }
     const total = items.reduce((t, it) => t + it.cupos, 0);
     const faltan = faltanDe(solicitud, ctx.asignaciones);
     if (total > faltan) return error(`A la solicitud le faltan ${faltan} cupos y se piden ${total}`, 409);

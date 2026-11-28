@@ -83,7 +83,7 @@ export function Inicio({ dato, sel, onCambiar, onVer, onCancelar }: Props) {
                 role="radio"
                 aria-checked={sel.solicitudId === r.solicitud.id}
                 onClick={() => onCambiar({ ...sel, solicitudId: r.solicitud.id })}
-                title={r.semaforo === "rojo" ? "No llega a tiempo" : r.semaforo === "amarillo" ? "Se cubre con días tentativos" : "Se cubre"}
+                title={r.semaforo === "rojo" ? "No llega a tiempo" : r.semaforo === "amarillo" ? "Se cubre, con menos confianza" : "Se cubre"}
               >
                 <IcGrano grano={r.solicitud.grano} />
                 <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>

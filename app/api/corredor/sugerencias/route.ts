@@ -47,7 +47,7 @@ export async function POST(request: Request) {
     const libres = libresDeLotes(ctx.lotes, ctx.asignaciones);
     return Response.json({
       fecha: ctx.fecha,
-      dias: ctx.p.dias.slice(2).map((f, i) => ({ dia: i + 1, fecha: f, firme: i < 2 })),
+      dias: ctx.p.dias.slice(2).map((f, i) => ({ dia: i + 1, fecha: f })),
       umbral,
       tnCamion: TN_CAMION,
       fuente: ctx.p.fuente,

@@ -53,6 +53,13 @@ describe("solicitudes", () => {
     for (const s of SOLICITUDES_BASE) expect(Number.isInteger(cupos(s.toneladas)), s.id).toBe(true);
   });
 
+  it("tienen cupos por día, enteros y menos que sus cupos totales", () => {
+    for (const s of SOLICITUDES_BASE) {
+      expect(Number.isInteger(s.cuposPorDia) && s.cuposPorDia! > 0, s.id).toBe(true);
+      expect(s.cuposPorDia!, s.id).toBeLessThan(cupos(s.toneladas));
+    }
+  });
+
   it("hay como mucho una por combinación de lugar, comprador y grano", () => {
     const claves = SOLICITUDES_BASE.map((s) => `${s.destinoId}|${s.exportador}|${s.grano}`);
     expect(new Set(claves).size).toBe(claves.length);

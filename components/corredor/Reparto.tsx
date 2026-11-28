@@ -37,15 +37,19 @@ type Props = {
   onConfirmar: () => void;
 };
 
+/** El motivo del rojo, corto para el estado: "se juntan 4 de 6 cupos" o "entran 7 de 10 cupos". */
+const motivoCorto = (motivo: string | null) =>
+  motivo?.replace(/^Con los lotes que salen a tiempo se juntan /, "se juntan ").replace(/^Con \d+ cupos? por día, hasta el vencimiento /, "");
+
 function Estado({ r }: { r: ResultadoSolicitud }) {
   if (r.confirmada) return <span className={`${estilos.status} ${estilos.ok}`} id="estado"><IcOk /> Plan confirmado</span>;
-  if (r.semaforo === "verde") return <span className={`${estilos.status} ${estilos.ok}`} id="estado"><IcOk /> Se cubre en días firmes</span>;
+  if (r.semaforo === "verde") return <span className={`${estilos.status} ${estilos.ok}`} id="estado"><IcOk /> Se cubre</span>;
   if (r.semaforo === "amarillo") {
-    return <span className={`${estilos.status} ${estilos.warn}`} id="estado" title="Algún cupo cae en un día tentativo, con menos confianza o con un productor que se atrasa"><IcAviso /> Se cubre, con días tentativos</span>;
+    return <span className={`${estilos.status} ${estilos.warn}`} id="estado" title="Algún cupo cae más adelante en la semana, con menos confianza o con un productor que se atrasa"><IcAviso /> Se cubre, con menos confianza</span>;
   }
   return (
     <span className={`${estilos.status} ${estilos.red}`} id="estado" title={r.motivo ?? ""}>
-      <IcAviso /> No llega a tiempo: <b>{r.motivo?.replace(/^Con los lotes que salen a tiempo se juntan /, "se juntan ")}</b>
+      <IcAviso /> No llega a tiempo: <b>{motivoCorto(r.motivo)}</b>
     </span>
   );
 }
@@ -72,6 +76,7 @@ export function Reparto(p: Props) {
               <span style={{ color: COLOR_GRANO[r.solicitud.grano], fontWeight: 600 }}>{NOMBRE_GRANO[r.solicitud.grano]}</span>
               <span><b>{fTn(r.faltan * dato.tnCamion)}</b> pendientes</span>
               {r.confirmadosCupos ? <span><b>{r.confirmadosCupos}</b> {plural(r.confirmadosCupos, "cupo confirmado", "cupos confirmados")}</span> : null}
+              {r.solicitud.cuposPorDia ? <span><b>{r.solicitud.cuposPorDia}</b> {plural(r.solicitud.cuposPorDia, "cupo", "cupos")} por día</span> : null}
               <span>Vence <b>{fDdMm(r.solicitud.hasta)}</b></span>
               <Estado r={r} />
             </div>

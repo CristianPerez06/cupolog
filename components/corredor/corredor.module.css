@@ -240,11 +240,6 @@ table.grid{border-collapse:separate;border-spacing:0;width:100%;min-width:900px}
 @media (prefers-reduced-motion:reduce){.corredor *{transition:none!important;animation:none!important}}
 
 /* --- Agregados para el modelo del corredor (no están en CupoLog.html) --- */
-/* Días tentativos (3 a 7): el rayado de .cell.out, más suave. */
-.dbtn.tent{background-image:repeating-linear-gradient(135deg,var(--surface-2) 0 5px,transparent 5px 11px)}
-.dbtn[aria-pressed="true"].tent{background-color:var(--accent-soft)}
-.dbtn .etq{font-size:10.5px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
-.grid thead th.tent{background-image:repeating-linear-gradient(135deg,var(--surface-2) 0 5px,transparent 5px 11px)}
 /* El semáforo tiene tres colores: verde (.ok), amarillo (.warn) y rojo (.red). */
 .status.warn{background:var(--warn-soft);color:var(--warn)}
 .status.red{background:var(--bad-soft);color:var(--bad)}

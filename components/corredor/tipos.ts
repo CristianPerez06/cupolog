@@ -14,7 +14,7 @@ export type LoteInfo = Lote & {
 
 export type RespuestaSugerencias = {
   fecha: string;
-  dias: { dia: number; fecha: string; firme: boolean }[];
+  dias: { dia: number; fecha: string }[];
   umbral: number;
   tnCamion: number;
   fuente: string;

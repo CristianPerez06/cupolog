@@ -21,6 +21,8 @@ export type Solicitud = {
   toneladas: number;
   desde: string;
   hasta: string;
+  /** Los cupos por día que recibe el comprador (entero > 0). Sin tope si no está. */
+  cuposPorDia?: number;
 };
 
 export type Lote = {
