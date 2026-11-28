@@ -139,3 +139,22 @@ export type AlertaViento = {
   /** Índice en `horas` de la próxima salida sin alerta; null si no hay en los datos. */
   ventana: number | null;
 };
+
+/** Modo de la app del corredor: el escenario congelado de la demo o el pronóstico en vivo. */
+export type ModoCorredor = "demo" | "vivo";
+
+/** Lluvia diaria por celda en varios escenarios: 2 días pasados y 7 de pronóstico. */
+export type ArchivoPronostico = {
+  /** El día 1 (hoy), AAAA-MM-DD. */
+  fecha: string;
+  /** 9 fechas: anteayer, ayer y los días 1 a 7. */
+  dias: string[];
+  fuente: "ensamble" | "sin-ensamble" | "congelado";
+  /** Cantidad de escenarios: todas las series de una celda tienen este largo. */
+  escenarios: number;
+  /** mm por celda: [escenario][índice en dias], con un decimal. Los 2 días pasados son iguales en todos los escenarios. */
+  celdas: Record<string, number[][]>;
+};
+
+/** Ajuste del simulador: suma `mm` (puede ser negativo) al día `dia`, en una celda o en todas. */
+export type AjusteLluvia = { dia: number; mm: number; celda?: string };

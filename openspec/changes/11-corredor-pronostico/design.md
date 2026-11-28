@@ -70,6 +70,18 @@ export type AjusteLluvia = { dia: number; mm: number; celda?: string };
 
 **Fecha base propuesta: 2025-08-17.** El 18/08 llovieron unos 20 mm y el 19/08 la tormenta de 86 mm, que caen en los días 2 y 3: hay días firmes antes de la tormenta, un corte en el medio y un secado distinto según el camino hacia el final de la semana. Es lo que necesita el semáforo de la demo. Si al generarlo no salen los tres colores (se verifica en el cambio 14), se prueba con 2025-08-16 o 2025-08-18.
 
+**Resultado con 2025-08-17** (`pnpm datos:pronostico`, 30 escenarios, 25,7 kB; dos corridas dan el mismo archivo, y el escenario 0 coincide con `public/lluvia/2025-08-20.json` en las 25 celdas los días 18 a 20). En `r2c2`, la lluvia real, la mediana y el rango entre escenarios:
+
+| Día | Fecha | Real | Mediana | Rango |
+|---|---|---|---|---|
+| 1 | 17/08 | 0 | 0 | 0 a 7,6 |
+| 2 | 18/08 | 8,8 | 8,5 | 0 a 20,9 |
+| 3 | 19/08 | 86,5 | 74,3 | 30,3 a 175 |
+| 4 | 20/08 | 4,5 | 4,3 | 0 a 10,8 |
+| 5 | 21/08 | 0 | 0 | 0 a 16,9 |
+| 6 | 22/08 | 0 | 0 | 0 a 15,3 |
+| 7 | 23/08 | 0 | 0 | 0 a 6,7 |
+
 El archivo va en `public/pronostico/` y no en `public/lluvia/` porque tiene otro formato: `lluvia()` en `datos.ts` lee `public/lluvia/<escenario>.json` como `ArchivoLluvia`, y mezclarlos invita a errores.
 
 ### Servidor y API
