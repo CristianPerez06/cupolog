@@ -32,3 +32,23 @@ Para cada cambio, en orden:
 Los `design.md` traen las decisiones y las lecciones aprendidas en la primera
 versión (límites reales de FOSSGIS, la salida del campo hasta el primer cruce,
 las colectoras de tierra, el worker de MapLibre). Leerlos antes de aplicar.
+
+## Límites de Valhalla (FOSSGIS)
+
+La instancia pública de FOSSGIS (`valhalla1.openstreetmap.de`) pide un pedido
+por segundo y el header `X-Client-Id`. Sus límites reales no son los de la
+documentación general. Se verificaron en vivo con `pnpm tsx spike/valhalla.ts`:
+
+| Límite | Valor | Error al pasarse | Verificado |
+|---|---|---|---|
+| Vértices en total en `exclude_polygons` | 100 | 176 | 27/11/2026 |
+| Perímetro total de los polígonos | 10 km | | 27/11/2026 |
+| `exclude_locations` | 50 | 157 con 51 | 28/11/2026 |
+| Puntos por ruta | 10 | 150 con 11 | 28/11/2026 |
+| Celdas por matriz (sources × targets) | 100 | 150 | 27/11/2026 |
+
+`lib/exclusiones.ts` y `lib/valhalla.ts` se quedan siempre dentro de estos
+límites: hasta 50 cortes como puntos y 25 como triángulos (75 en total), y las
+matrices en bloques de hasta 10×10.
+
+Variables opcionales en [`.env.example`](.env.example).

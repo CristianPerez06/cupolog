@@ -65,3 +65,17 @@ export function bboxDe(coords: LngLat[]): BBox {
   }
   return [oeste, sur, este, norte];
 }
+
+/**
+ * Triángulo equilátero de `ladoM` metros de lado centrado en `centro`, como
+ * anillo abierto (3 vértices): Valhalla lo cierra y gasta 4.
+ */
+export function triangulo(centro: LngLat, ladoM: number): LngLat[] {
+  const [cx, cy] = aXY(centro[0], centro[1]);
+  const radio = ladoM / Math.sqrt(3);
+  return [90, 210, 330].map((grados) => {
+    const a = (grados * Math.PI) / 180;
+    const [lng, lat] = aLngLat([cx + radio * Math.cos(a), cy + radio * Math.sin(a)]);
+    return [Math.round(lng * 1e6) / 1e6, Math.round(lat * 1e6) / 1e6] as LngLat;
+  });
+}
