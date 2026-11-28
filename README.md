@@ -52,3 +52,22 @@ límites: hasta 50 cortes como puntos y 25 como triángulos (75 en total), y las
 matrices en bloques de hasta 10×10.
 
 Variables opcionales en [`.env.example`](.env.example).
+
+## Casos de demo
+
+`?demo=realista` (por defecto) u `?demo=optimista` eligen el campo y el
+acopio iniciales. En "Tormenta de agosto", hacia la Terminal portuaria San
+Lorenzo (verificado el 28/11/2026):
+
+| Caso | Campo | Resultado |
+|---|---|---|
+| realista | Campo La Esperanza (ejemplo) | "No se llega hoy sin pasar por barro": 5,7 km de barro en la ruta de siempre y 2,7 km en la de menos barro |
+| optimista | Campo Los Aromos (ejemplo) | "Se llega, con desvío": de 56 min con 5,1 km de barro a 61 min sin barro |
+
+Las cifras pueden moverse un poco si cambia OSM. El diseño original (27/11)
+daba 5,8 y 2,8 km para el realista, y 5,2 km para el optimista.
+
+`pnpm congelar` graba en `data/valhalla-congelado.json` todas las respuestas
+de Valhalla de los dos casos (a los 8 destinos, en los tres escenarios) y del
+flete, para que la demo ande aunque FOSSGIS esté lento o caído. Hay que volver
+a grabarlo cada vez que cambia la red o el algoritmo de ruteo.

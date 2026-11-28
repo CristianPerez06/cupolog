@@ -1,6 +1,6 @@
 // Ruta del campo inicial a puerto-sl en hoy y en la tormenta: pnpm tsx spike/rutear.ts
 // Con TRANSITAR_DEBUG=1 se ve cada vuelta.
-import { ACOPIOS, ACOPIO_INICIAL, CAMPO_INICIAL } from "@/data/demo";
+import { ACOPIOS, DEMOS } from "@/data/demo";
 import type { LngLat } from "@/lib/geo";
 import { caminoConMenosBarro } from "@/lib/salida";
 import { medir, rutear } from "@/lib/server/rutear";
@@ -8,8 +8,9 @@ import { caminos, estadosDe } from "@/lib/server/datos";
 import { estadisticas, ruta } from "@/lib/server/valhalla-cliente";
 import type { EscenarioId } from "@/lib/tipos";
 
-const origen: LngLat = [CAMPO_INICIAL.lng, CAMPO_INICIAL.lat];
-const acopio = ACOPIOS.find((a) => a.id === ACOPIO_INICIAL)!;
+const { campo, acopioId } = DEMOS.realista;
+const origen: LngLat = [campo.lng, campo.lat];
+const acopio = ACOPIOS.find((a) => a.id === acopioId)!;
 const destino: LngLat = [acopio.lon, acopio.lat];
 const tramos = await caminos();
 const f = (n: number) => n.toLocaleString("es-AR", { maximumFractionDigits: 2 });

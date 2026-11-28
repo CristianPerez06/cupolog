@@ -3,7 +3,7 @@
 // La pantalla única de Transitar: barra de escenarios, mapa y panel con el
 // resumen de lluvia, las pestañas de herramientas, los reportes y el pie.
 import { useMemo, useState, type KeyboardEvent } from "react";
-import { ACOPIOS, ACOPIO_INICIAL, CAMPO_INICIAL, CARGAS, ESCENARIOS, VIAJE } from "@/data/demo";
+import { ACOPIOS, CARGAS, DEMOS, ESCENARIOS, VIAJE, type DemoId } from "@/data/demo";
 import { aTramos, estados as calcularEstados, kmPorEstado, type CaminosGeoJSON } from "@/lib/caminos";
 import { fMm } from "@/lib/cliente/formato";
 import { useJson } from "@/lib/cliente/useJson";
@@ -99,12 +99,12 @@ function BarraKm({ km }: { km: Record<Estado, number> | null }) {
   );
 }
 
-export default function App() {
+export default function App({ demo = "realista" }: { demo?: DemoId }) {
   const [escenario, setEscenario] = useState<EscenarioId>("hoy");
   const [pestana, setPestana] = useState<Pestana>("ruta");
   const [modo, setModo] = useState<Modo>("normal");
-  const [campo, setCampo] = useState<Campo>(CAMPO_INICIAL);
-  const [acopioId, setAcopioId] = useState(ACOPIO_INICIAL);
+  const [campo, setCampo] = useState<Campo>(DEMOS[demo].campo);
+  const [acopioId, setAcopioId] = useState<string>(DEMOS[demo].acopioId);
   const [borrador, setBorrador] = useState<LngLat | null>(null);
   const [pinAbierto, setPinAbierto] = useState<Pin | null>(null);
   const [cargaId, setCargaId] = useState<string | null>(null);

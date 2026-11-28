@@ -17,9 +17,25 @@ export const ACOPIOS: Acopio[] = [
   { id: "acopio-serodino", nombre: "Acopio Serodino", lat: -32.6037, lon: -60.9474, puerto: false },
 ];
 
-/** Campo de origen inicial y su destino (el cambio 09 lo pasa a DEMOS.realista). */
-export const CAMPO_INICIAL: Campo = { nombre: "Campo La Esperanza (ejemplo)", lat: -32.87129, lng: -61.06793 };
-export const ACOPIO_INICIAL = "puerto-sl";
+/**
+ * Casos de demostración, elegibles con `?demo=`. Cifras del 28/11/2026 en la
+ * tormenta (pueden moverse un poco si OSM cambió; ver README):
+ * - realista: sale por tierra al oeste de San Jerónimo Sud; no se llega sin
+ *   barro (5,7 km en la normal, 2,7 en la de menos barro).
+ * - optimista: sobre una calle asfaltada entre Roldán y Funes; la ruta de
+ *   siempre toma un atajo de tierra y hay un desvío limpio (de 56 min con
+ *   5,1 km de barro a 61 min sin barro).
+ */
+export const DEMOS = {
+  realista: { campo: { nombre: "Campo La Esperanza (ejemplo)", lat: -32.87129, lng: -61.06793 }, acopioId: "puerto-sl" },
+  optimista: { campo: { nombre: "Campo Los Aromos (ejemplo)", lat: -32.90552, lng: -60.81286 }, acopioId: "puerto-sl" },
+} as const satisfies Record<string, { campo: Campo; acopioId: string }>;
+
+export type DemoId = keyof typeof DEMOS;
+
+export function esDemo(x: unknown): x is DemoId {
+  return typeof x === "string" && Object.hasOwn(DEMOS, x);
+}
 
 // Flete de vuelta. Todos los nombres son genéricos, las tarifas no son de
 // mercado y los productores no existen.

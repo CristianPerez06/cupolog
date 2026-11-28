@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "datos:caminos": "node scripts/caminos.mjs",
-    "datos:lluvia": "node scripts/lluvia.mjs"
+    "datos:lluvia": "node scripts/lluvia.mjs",
+    "congelar": "TRANSITAR_GRABAR=1 tsx scripts/congelar.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2",
