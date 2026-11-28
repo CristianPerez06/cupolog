@@ -3,16 +3,18 @@
 // La pantalla única de Transitar: barra de escenarios, mapa y panel con el
 // resumen de lluvia, las pestañas de herramientas, los reportes y el pie.
 import { useMemo, useState, type KeyboardEvent } from "react";
-import { ACOPIOS, ACOPIO_INICIAL, CAMPO_INICIAL, ESCENARIOS } from "@/data/demo";
+import { ACOPIOS, ACOPIO_INICIAL, CAMPO_INICIAL, CARGAS, ESCENARIOS, VIAJE } from "@/data/demo";
 import { aTramos, estados as calcularEstados, kmPorEstado, type CaminosGeoJSON } from "@/lib/caminos";
 import { fMm } from "@/lib/cliente/formato";
 import { useJson } from "@/lib/cliente/useJson";
 import { firmaPins, usePins } from "@/lib/cliente/usePins";
 import { indiceLluvia } from "@/lib/transitabilidad";
 import type { LngLat } from "@/lib/geo";
+import type { Recorrido, ResultadoFlete } from "@/lib/server/flete";
 import type { ResultadoRuta } from "@/lib/server/rutear";
 import type { ArchivoLluvia, Campo, Estado, EscenarioId, Pin } from "@/lib/tipos";
 import Mapa, { COLORES, type Marcador, type Modo } from "./Mapa";
+import { FleteVuelta } from "./FleteVuelta";
 import { HojaMarcar, HojaPin, SeccionReportes } from "./Reportes";
 import { RutaAcopio } from "./RutaAcopio";
 import { TarjetaError } from "./Tarjetas";
@@ -105,6 +107,9 @@ export default function App() {
   const [acopioId, setAcopioId] = useState(ACOPIO_INICIAL);
   const [borrador, setBorrador] = useState<LngLat | null>(null);
   const [pinAbierto, setPinAbierto] = useState<Pin | null>(null);
+  const [cargaId, setCargaId] = useState<string | null>(null);
+  // "Me interesa" queda solo en este navegador.
+  const [interesadas, setInteresadas] = useState<Set<string>>(() => new Set());
 
   const { pins, crear, borrar, borrarTodos } = usePins();
   const firma = firmaPins(pins);
@@ -129,6 +134,21 @@ export default function App() {
     [escenario, campo.lat, campo.lng, acopioId, firma],
   );
   const rutaOk = pestana === "ruta" && ruta.dato?.tipo === "ok" ? ruta.dato : null;
+
+  const flete = useJson<ResultadoFlete>(pestana === "flete" ? "/api/flete" : null, { escenario }, [escenario, firma]);
+  const fleteOk = pestana === "flete" && flete.dato?.tipo === "ok" ? flete.dato : null;
+  const recorrido = useJson<Recorrido | { tipo: "error"; detalle: string }>(
+    pestana === "flete" && cargaId && fleteOk ? "/api/flete/recorrido" : null,
+    { escenario, cargaId },
+    [escenario, cargaId, firma, !!fleteOk],
+  );
+  const recorridoOk = pestana === "flete" && cargaId && recorrido.dato?.tipo === "ok" ? recorrido.dato : null;
+  const lineaRecorrido = useMemo(
+    () => recorridoOk?.piernas.flatMap((p, i) => (i === 0 ? p : p.slice(1))) ?? null,
+    [recorridoOk],
+  );
+  const cargaElegida = CARGAS.find((c) => c.id === cargaId) ?? null;
+  const acopioViaje = ACOPIOS.find((a) => a.id === VIAJE.desde_acopio_id)!;
   const acopio = ACOPIOS.find((a) => a.id === acopioId)!;
 
   const marcadores = useMemo<Marcador[]>(
@@ -138,15 +158,29 @@ export default function App() {
             { id: "campo", tipo: "campo", punto: [campo.lng, campo.lat], etiqueta: campo.nombre },
             { id: "acopio", tipo: "acopio", punto: [acopio.lon, acopio.lat], etiqueta: acopio.nombre },
           ]
-        : [],
-    [pestana, campo, acopio],
+        : [
+            { id: "A", tipo: "A", punto: [acopioViaje.lon, acopioViaje.lat], etiqueta: acopioViaje.nombre },
+            ...(cargaElegida
+              ? ([
+                  { id: "O", tipo: "O", punto: [cargaElegida.origen_lon, cargaElegida.origen_lat], etiqueta: cargaElegida.origen_nombre },
+                  { id: "D", tipo: "D", punto: [cargaElegida.destino_lon, cargaElegida.destino_lat], etiqueta: cargaElegida.destino_nombre },
+                ] as Marcador[])
+              : []),
+            { id: "B", tipo: "B", punto: [VIAJE.hasta_lon, VIAJE.hasta_lat], etiqueta: VIAJE.hasta_nombre },
+          ],
+    [pestana, campo, acopio, acopioViaje, cargaElegida],
   );
-  const cortes = useMemo(() => (verCortes && rutaOk ? rutaOk.cortes : []), [verCortes, rutaOk]);
+  const cortes = useMemo(
+    () => (!verCortes ? [] : rutaOk ? rutaOk.cortes : fleteOk ? fleteOk.cortes : []),
+    [verCortes, rutaOk, fleteOk],
+  );
   // Con alternativa, la de siempre va gris punteada; sin alternativa, la de siempre es la ruta.
   const rutaNormal = rutaOk?.alternativa ? rutaOk.normal.linea : null;
   const rutaAlternativa = rutaOk ? (rutaOk.alternativa ?? rutaOk.normal).linea : null;
   const encuadre =
-    rutaOk && !ruta.cargando ? `ruta|${escenario}|${campo.lat},${campo.lng}|${acopioId}|${!!rutaOk.alternativa}` : "";
+    pestana === "ruta"
+      ? rutaOk && !ruta.cargando ? `ruta|${escenario}|${campo.lat},${campo.lng}|${acopioId}|${!!rutaOk.alternativa}` : ""
+      : recorridoOk && !recorrido.cargando ? `flete|${cargaId}|${escenario}` : "";
 
   const onClickMapa = (punto: LngLat) => {
     if (modo === "campo") {
@@ -166,7 +200,11 @@ export default function App() {
   const calculandoMapa =
     pestana === "ruta" && ruta.cargando
       ? "Calculando ruta…"
-      : red.cargando
+      : pestana === "flete" && flete.cargando
+        ? "Calculando desvíos…"
+        : pestana === "flete" && recorrido.cargando
+          ? "Calculando ruta…"
+          : red.cargando
         ? "Cargando caminos…"
         : lluvia.cargando
           ? "Cargando lluvia…"
@@ -188,6 +226,7 @@ export default function App() {
           estados={estados}
           rutaNormal={rutaNormal}
           rutaAlternativa={rutaAlternativa}
+          recorrido={pestana === "flete" ? lineaRecorrido : null}
           cortes={cortes}
           marcadores={marcadores}
           pins={pins}
@@ -275,7 +314,21 @@ export default function App() {
                     pedido={ruta}
                   />
                 ) : (
-                  <p className="nota">Acá vas a ver las cargas de vuelta ordenadas por desvío, con el barro del día.</p>
+                  <FleteVuelta
+                    pedido={flete}
+                    cargaId={cargaId}
+                    onElegir={setCargaId}
+                    interesadas={interesadas}
+                    onInteresa={(id) =>
+                      setInteresadas((previas) => {
+                        const nuevas = new Set(previas);
+                        if (nuevas.has(id)) nuevas.delete(id);
+                        else nuevas.add(id);
+                        return nuevas;
+                      })
+                    }
+                    recorrido={recorrido}
+                  />
                 )}
               </div>
               <label className="casilla">

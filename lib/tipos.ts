@@ -80,3 +80,30 @@ export type Campo = {
   lat: number;
   lng: number;
 };
+
+/** El viaje de vuelta: descargó en un acopio o puerto y vuelve vacío a su base. */
+export type Viaje = {
+  id: string;
+  camion: string;
+  desde_acopio_id: string;
+  hasta_nombre: string;
+  hasta_lat: number;
+  hasta_lon: number;
+};
+
+/** Una carga que alguien necesita llevar de O a D. */
+export type Carga = {
+  id: string;
+  productor: string;
+  origen_nombre: string;
+  origen_lat: number;
+  origen_lon: number;
+  destino_nombre: string;
+  destino_lat: number;
+  destino_lon: number;
+  toneladas: number;
+  tipo: "insumo" | "grano";
+  detalle: string;
+  ventana_hasta: string;
+  tarifa_ars: number;
+};
