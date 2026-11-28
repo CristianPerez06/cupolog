@@ -1,14 +1,11 @@
-import type { Metadata, Viewport } from "next";
+import type { Viewport } from "next";
 import type { ReactNode } from "react";
 import "./globals.css";
 
-export const metadata: Metadata = {
-  title: "Transitar · ¿Llego hoy al acopio?",
-  description: "Estado de los caminos rurales de San Lorenzo (Santa Fe) según la lluvia, y la ruta en camión con menos barro.",
-};
-
+// Layout mínimo, compartido por las dos apps: cada página pone su título,
+// su descripción y su color de tema (la del productor, en app/page.tsx; la del
+// corredor, en app/corredor/layout.tsx).
 export const viewport: Viewport = {
-  themeColor: "#f6f4ef",
   width: "device-width",
   initialScale: 1,
 };
