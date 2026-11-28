@@ -1,0 +1,29 @@
+schema: spec-driven
+
+context: |
+  Language: es
+  All artifacts must be written in es.
+  Keep OpenSpec structural headings and SHALL/MUST keywords in English.
+
+  Proyecto: Transitar, "¿llego hoy al acopio?". Web app para el departamento San
+  Lorenzo (Santa Fe, Argentina): estado de los caminos rurales según la lluvia,
+  ruta en camión con menos barro hasta un acopio o puerto, flete de vuelta y
+  reportes de caminos cortados. Hecho para el track Logística de la Aleph
+  Hackathon Rosario.
+
+  Stack: Next.js 16 (App Router), React 19, TypeScript estricto, pnpm, vitest,
+  MapLibre GL con el estilo Positron de OpenFreeMap, Supabase opcional (pins).
+  Deploy en Vercel; todas las variables de entorno son opcionales.
+
+  Servicios externos, todos gratuitos y sin key: Overpass (caminos de OSM, solo
+  en scripts), Open-Meteo (lluvia y viento), Valhalla público de FOSSGIS
+  (ruteo en camión, 1 pedido por segundo, header X-Client-Id).
+
+  Convenciones: código, identificadores, comentarios y textos de la interfaz en
+  castellano rioplatense (voseo). Lógica pura en lib/, código de servidor en
+  lib/server/, scripts de datos en scripts/, pruebas contra servicios reales
+  en spike/. Números con formato es-AR. Los datos de ejemplo son genéricos o
+  llevan "(ejemplo)".
+
+  Los cambios en openspec/changes llevan un prefijo numérico con el orden en
+  que se aplican: cada uno asume aplicados los anteriores.
