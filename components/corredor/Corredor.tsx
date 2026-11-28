@@ -12,7 +12,7 @@ import { Encabezado } from "./Encabezado";
 import { Inicio } from "./Inicio";
 import { Recorrido, type ControlRecorrido } from "./Recorrido";
 import { Reparto } from "./Reparto";
-import { completar, type Seleccion } from "./seleccion";
+import { completar, primerDiaConCupos, tieneCupos, type Seleccion } from "./seleccion";
 import type { RespuestaSugerencias } from "./tipos";
 
 type Vista = "inicio" | "plan" | "ok";
@@ -47,10 +47,10 @@ export function Corredor({ modo, etiqueta }: { modo: ModoCorredor; etiqueta: str
 
   const r = dato?.solicitudes.find((x) => x.solicitud.id === sel.solicitudId) ?? null;
 
-  // Si el día elegido queda fuera de la ventana, ir al primero de la ventana.
-  useEffect(() => {
-    if (r && !r.dias[dia - 1]?.enVentana) setDia(r.desdeDia);
-  }, [r, dia]);
+  // El día que se ve: el que tocó el corredor si tiene cupos y, si no (fuera de
+  // la ventana o sin cupos con el plan nuevo), el primero con cupos. `null` si
+  // la solicitud no tiene cupos en ningún día.
+  const diaElegido = r ? (tieneCupos(r, dia) ? dia : primerDiaConCupos(r)) : null;
 
   const emitir = (evento: string) => recorrido.current?.emitir(evento);
 
@@ -59,12 +59,12 @@ export function Corredor({ modo, etiqueta }: { modo: ModoCorredor; etiqueta: str
     setInsistir(false);
     setLoteSel(null);
     const nueva = dato?.solicitudes.find((x) => x.solicitud.id === s.solicitudId);
-    if (nueva) setDia(nueva.desdeDia);
+    if (nueva) setDia(primerDiaConCupos(nueva) ?? 1);
   };
 
   const editar = (loteId: string, delta: number) => {
-    if (!r) return;
-    const d = r.dias[dia - 1];
+    if (!r || diaElegido == null) return;
+    const d = r.dias[diaElegido - 1];
     if (delta > 0 && d.libres <= 0) {
       toast("No hay cupos libres ese día. Quitale uno a otro lote primero.");
       return;
@@ -72,7 +72,7 @@ export function Corredor({ modo, etiqueta }: { modo: ModoCorredor; etiqueta: str
     const reparto: Record<string, number> = {};
     for (const s of d.sugeridas) reparto[s.loteId] = (reparto[s.loteId] ?? 0) + s.cupos;
     reparto[loteId] = Math.max(0, (reparto[loteId] ?? 0) + delta);
-    setEdiciones((e) => ({ ...e, [r.solicitud.id]: { ...(e[r.solicitud.id] ?? {}), [dia]: reparto } }));
+    setEdiciones((e) => ({ ...e, [r.solicitud.id]: { ...(e[r.solicitud.id] ?? {}), [diaElegido]: reparto } }));
     setLoteSel(loteId);
     setInsistir(false);
     emitir("editar");
@@ -167,7 +167,7 @@ export function Corredor({ modo, etiqueta }: { modo: ModoCorredor; etiqueta: str
         r={r}
         sel={sel}
         vista={vistaPlan}
-        dia={r.dias[dia - 1]?.enVentana ? dia : r.desdeDia}
+        dia={diaElegido}
         loteSel={loteSel}
         editada={Object.keys(ediciones[r.solicitud.id] ?? {}).length > 0}
         insistir={insistir}

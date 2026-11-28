@@ -13,7 +13,9 @@
 // - Verde: las otras cuatro, que cargan el domingo 17 o el lunes 18.
 // - Guion del recorrido: soja de Agroexport Rosario en Pto. Gral. San Martín
 //   (sol-04). El lunes 18 reparte 10 cupos entre 5 lotes y deja 2 en fila (para
-//   el −/+); el martes 19 los 12 lotes de soja tienen barro.
+//   el −/+); el martes 19 los 12 lotes de soja tienen barro. Los días 3 a 7
+//   no tienen cupos, así que aparecen deshabilitados en la tira de días y el
+//   recorrido ya no pasa por el martes (cambio 16).
 import { ACOPIOS } from "@/data/demo";
 import type { EntregaHistorica, Grano, Lote, Solicitud } from "@/lib/tipos-corredor";
 import type { Acopio } from "@/lib/tipos";

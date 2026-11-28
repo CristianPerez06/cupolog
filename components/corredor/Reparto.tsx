@@ -20,7 +20,8 @@ type Props = {
   r: ResultadoSolicitud;
   sel: Seleccion;
   vista: "dia" | "semana";
-  dia: number;
+  /** El día elegido; `null` si la solicitud no tiene cupos en ningún día. */
+  dia: number | null;
   loteSel: string | null;
   editada: boolean;
   insistir: boolean;
@@ -51,13 +52,13 @@ function Estado({ r }: { r: ResultadoSolicitud }) {
 
 export function Reparto(p: Props) {
   const { dato, r } = p;
-  const d = r.dias[p.dia - 1];
+  const d = p.dia == null ? null : r.dias[p.dia - 1];
   const destino = dato.destinos.find((x) => x.id === r.solicitud.destinoId);
   const items = r.dias.flatMap((x) => x.sugeridas);
   const total = r.dias.reduce((t, x) => t + x.ranking.reduce((s, f) => s + f.cupos, 0), 0);
   const lotes = new Set(r.dias.flatMap((x) => x.ranking.filter((f) => f.cupos > 0).map((f) => f.loteId))).size;
   const libres = r.dias.reduce((t, x) => t + (x.enVentana ? x.libres : 0), 0);
-  const loteMapa = p.loteSel && d.ranking.some((f) => f.loteId === p.loteSel) ? p.loteSel : d.ranking[0]?.loteId ?? null;
+  const loteMapa = !d ? null : p.loteSel && d.ranking.some((f) => f.loteId === p.loteSel) ? p.loteSel : d.ranking[0]?.loteId ?? null;
 
   return (
     <>
@@ -94,10 +95,16 @@ export function Reparto(p: Props) {
         {p.vista === "dia" ? (
           <>
             <TiraDias r={r} dia={p.dia} onDia={p.onDia} />
-            <div className={estilos.dayview}>
-              <RankingDia dato={dato} r={r} d={d} loteSel={loteMapa} onElegir={p.onLote} onEditar={p.onEditar} />
-              {loteMapa ? <MapaRuta modo={p.modo} dato={dato} r={r} d={d} loteId={loteMapa} /> : <section className={estilos.panel} />}
-            </div>
+            {d ? (
+              <div className={estilos.dayview}>
+                <RankingDia dato={dato} r={r} d={d} loteSel={loteMapa} onElegir={p.onLote} onEditar={p.onEditar} />
+                {loteMapa ? <MapaRuta modo={p.modo} dato={dato} r={r} d={d} loteId={loteMapa} /> : <section className={estilos.panel} />}
+              </div>
+            ) : (
+              <section className={estilos.panel} id="sinCupos" style={{ padding: 16 }}>
+                <p style={{ margin: 0, display: "flex", gap: 8, alignItems: "center", color: "var(--bad)" }}><IcAviso /> {r.motivo ?? "Esta solicitud no tiene cupos en ningún día."}</p>
+              </section>
+            )}
           </>
         ) : (
           <VistaSemana dato={dato} r={r} onElegir={p.onLote} />

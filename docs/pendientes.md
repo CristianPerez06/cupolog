@@ -22,6 +22,12 @@ Cambia las reglas del reparto (`lib/sugerencias.ts`), el semáforo y el motivo
 del rojo ("el puerto no tiene lugar"), así que va como un cambio de OpenSpec
 nuevo que modifique `corredor-sugerencias`.
 
+**Mientras tanto (cambio 16):** los días sin cupos aparecen deshabilitados en
+la tira de días y el día elegido es el primero con cupos. Por eso el recorrido
+guiado ya no pasa por el martes de la tormenta (tiene 0 cupos en la solicitud
+del guion). Con un tope diario, el martes volvería a tener cupos y ese paso se
+puede recuperar.
+
 ## 2. Las solicitudes en rojo muestran el −/+ deshabilitado
 
 **Qué pasa:** una solicitud que no llega a tiempo no tiene cupos sugeridos (la
@@ -31,6 +37,11 @@ igual muestran el stepper −/+, deshabilitado, con "0".
 **Qué hacer:** ocultar el stepper en las filas de una solicitud en rojo sin
 nada confirmado, y dejar solo el motivo ("se juntan 4 de 6 cupos") y por qué no
 carga cada lote. Es un ajuste chico en `components/corredor/RankingDia.tsx`.
+
+**Actualización (cambio 16):** en la vista Por día ya no se ven esas filas: una
+solicitud en rojo sin nada confirmado no tiene cupos en ningún día, así que
+todos sus días quedan deshabilitados y se ve solo el motivo. Queda por ver si
+hace falta algo en la vista Semana.
 
 ## Otros que quedaron anotados
 
