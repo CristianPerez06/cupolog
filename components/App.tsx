@@ -3,13 +3,16 @@
 // La pantalla única de Transitar: barra de escenarios, mapa y panel con el
 // resumen de lluvia, las pestañas de herramientas, los reportes y el pie.
 import { useMemo, useState, type KeyboardEvent } from "react";
-import { ESCENARIOS } from "@/data/demo";
+import { ACOPIOS, ACOPIO_INICIAL, CAMPO_INICIAL, ESCENARIOS } from "@/data/demo";
 import { aTramos, estados as calcularEstados, kmPorEstado, type CaminosGeoJSON } from "@/lib/caminos";
 import { fMm } from "@/lib/cliente/formato";
 import { useJson } from "@/lib/cliente/useJson";
 import { indiceLluvia } from "@/lib/transitabilidad";
-import type { ArchivoLluvia, Estado, EscenarioId } from "@/lib/tipos";
-import Mapa, { COLORES, type Modo } from "./Mapa";
+import type { LngLat } from "@/lib/geo";
+import type { ResultadoRuta } from "@/lib/server/rutear";
+import type { ArchivoLluvia, Campo, Estado, EscenarioId } from "@/lib/tipos";
+import Mapa, { COLORES, type Marcador, type Modo } from "./Mapa";
+import { RutaAcopio } from "./RutaAcopio";
 import { TarjetaError } from "./Tarjetas";
 
 export type Pestana = "ruta" | "flete";
@@ -95,7 +98,9 @@ function BarraKm({ km }: { km: Record<Estado, number> | null }) {
 export default function App() {
   const [escenario, setEscenario] = useState<EscenarioId>("hoy");
   const [pestana, setPestana] = useState<Pestana>("ruta");
-  const [modo] = useState<Modo>("normal");
+  const [modo, setModo] = useState<Modo>("normal");
+  const [campo, setCampo] = useState<Campo>(CAMPO_INICIAL);
+  const [acopioId, setAcopioId] = useState(ACOPIO_INICIAL);
   const [verCortes, setVerCortes] = useState(false);
   const [panelAbierto, setPanelAbierto] = useState(true);
 
@@ -109,7 +114,47 @@ export default function App() {
   );
   const km = useMemo(() => (tramos && estados ? kmPorEstado(tramos, estados) : null), [tramos, estados]);
 
-  const calculandoMapa = red.cargando ? "Cargando caminos…" : lluvia.cargando ? "Cargando lluvia…" : null;
+  // Solo se calcula lo de la pestaña abierta.
+  const ruta = useJson<ResultadoRuta>(
+    pestana === "ruta" ? "/api/ruta" : null,
+    { escenario, origen: { lat: campo.lat, lng: campo.lng }, acopioId },
+    [escenario, campo.lat, campo.lng, acopioId],
+  );
+  const rutaOk = pestana === "ruta" && ruta.dato?.tipo === "ok" ? ruta.dato : null;
+  const acopio = ACOPIOS.find((a) => a.id === acopioId)!;
+
+  const marcadores = useMemo<Marcador[]>(
+    () =>
+      pestana === "ruta"
+        ? [
+            { id: "campo", tipo: "campo", punto: [campo.lng, campo.lat], etiqueta: campo.nombre },
+            { id: "acopio", tipo: "acopio", punto: [acopio.lon, acopio.lat], etiqueta: acopio.nombre },
+          ]
+        : [],
+    [pestana, campo, acopio],
+  );
+  const cortes = useMemo(() => (verCortes && rutaOk ? rutaOk.cortes : []), [verCortes, rutaOk]);
+  // Con alternativa, la de siempre va gris punteada; sin alternativa, la de siempre es la ruta.
+  const rutaNormal = rutaOk?.alternativa ? rutaOk.normal.linea : null;
+  const rutaAlternativa = rutaOk ? (rutaOk.alternativa ?? rutaOk.normal).linea : null;
+  const encuadre =
+    rutaOk && !ruta.cargando ? `ruta|${escenario}|${campo.lat},${campo.lng}|${acopioId}|${!!rutaOk.alternativa}` : "";
+
+  const onClickMapa = (punto: LngLat) => {
+    if (modo === "campo") {
+      setCampo({ nombre: "Campo elegido en el mapa", lng: punto[0], lat: punto[1] });
+      setModo("normal");
+    }
+  };
+
+  const calculandoMapa =
+    pestana === "ruta" && ruta.cargando
+      ? "Calculando ruta…"
+      : red.cargando
+        ? "Cargando caminos…"
+        : lluvia.cargando
+          ? "Cargando lluvia…"
+          : null;
 
   return (
     <div className="app">
@@ -122,7 +167,18 @@ export default function App() {
       </header>
 
       <main className="contenido">
-        <Mapa caminos={red.dato} estados={estados} modo={modo} calculando={calculandoMapa} />
+        <Mapa
+          caminos={red.dato}
+          estados={estados}
+          rutaNormal={rutaNormal}
+          rutaAlternativa={rutaAlternativa}
+          cortes={cortes}
+          marcadores={marcadores}
+          modo={modo}
+          encuadre={encuadre}
+          calculando={calculandoMapa}
+          onClickMapa={onClickMapa}
+        />
 
         <aside className={`panel${panelAbierto ? " abierto" : ""}`} aria-label="Panel de herramientas">
           <button
@@ -168,7 +224,14 @@ export default function App() {
               </div>
               <div role="tabpanel" id={`contenido-${pestana}`} aria-labelledby={`pestana-${pestana}`} className="pestana-contenido">
                 {pestana === "ruta" ? (
-                  <p className="nota">Acá vas a ver la ruta con menos barro desde tu campo hasta el acopio.</p>
+                  <RutaAcopio
+                    campo={campo}
+                    acopioId={acopioId}
+                    eligiendoCampo={modo === "campo"}
+                    onCambiarCampo={(eligiendo) => setModo(eligiendo ? "campo" : "normal")}
+                    onAcopio={setAcopioId}
+                    pedido={ruta}
+                  />
                 ) : (
                   <p className="nota">Acá vas a ver las cargas de vuelta ordenadas por desvío, con el barro del día.</p>
                 )}

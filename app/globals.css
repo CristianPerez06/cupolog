@@ -155,3 +155,27 @@ h2 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; color
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Ruta al acopio */
+.ruta-acopio { display: flex; flex-direction: column; gap: 0.45rem; }
+.campo-fila { display: grid; grid-template-columns: 3.4rem 1fr auto; align-items: center; gap: 0.5rem; font-size: 0.88rem; }
+.campo-etiqueta { color: var(--suave); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; }
+.campo-valor { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+label.campo-fila { grid-template-columns: 3.4rem 1fr; }
+select.campo-valor { font: inherit; font-weight: 600; padding: 0.3rem 0.4rem; border: 1px solid var(--borde); border-radius: 8px; background: var(--superficie); }
+.boton-secundario { border: 1px solid var(--borde); background: var(--superficie); border-radius: 8px; padding: 0.25rem 0.65rem; cursor: pointer; font-size: 0.82rem; font-weight: 600; }
+.boton-secundario:focus-visible, select.campo-valor:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+
+.veredicto { border-left-width: 5px; }
+.veredicto > strong { font-size: 1.02rem; }
+.veredicto > p { margin: 0.3rem 0; font-size: 0.86rem; }
+.veredicto.verde { border-left-color: #2f9e5a; background: #f2faf5; }
+.veredicto.amarillo { border-left-color: #e0a500; background: #fffaeb; }
+.veredicto.rojo { border-left-color: #d23c2c; background: #fdf3f1; }
+.veredicto .aviso { font-size: 0.82rem; padding: 0.35rem 0.5rem; border-radius: 6px; background: rgba(255,255,255,.7); }
+
+.tabla-ruta { width: 100%; border-collapse: collapse; margin: 0.5rem 0; font-size: 0.82rem; font-variant-numeric: tabular-nums; }
+.tabla-ruta th, .tabla-ruta td { text-align: right; padding: 0.25rem 0.3rem; border-bottom: 1px solid var(--borde); white-space: nowrap; }
+.tabla-ruta th:first-child { text-align: left; }
+.tabla-ruta thead th { color: var(--suave); font-weight: 600; font-size: 0.74rem; }
+.tabla-ruta tr.tachada th, .tabla-ruta tr.tachada td { text-decoration: line-through; color: var(--suave); }

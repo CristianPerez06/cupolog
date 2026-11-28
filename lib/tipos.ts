@@ -64,3 +64,19 @@ export type Pin = {
   nota: string | null;
   creado_en: string;
 };
+
+/** Destino de una ruta: un acopio o una terminal portuaria. */
+export type Acopio = {
+  id: string;
+  nombre: string;
+  lat: number;
+  lon: number;
+  puerto: boolean;
+};
+
+/** Punto de partida de una ruta. */
+export type Campo = {
+  nombre: string;
+  lat: number;
+  lng: number;
+};

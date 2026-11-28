@@ -95,16 +95,21 @@ function esperar(ms: number, signal?: AbortSignal): Promise<void> {
 
 /** Reserva el próximo turno libre y espera hasta que llegue. */
 async function turno(signal?: AbortSignal) {
-  signal?.throwIfAborted();
+  if (signal?.aborted) throw cancelado();
   const ahora = Date.now();
   const mio = Math.max(ahora, proximoTurno);
   proximoTurno = mio + SEPARACION_MS;
-  await esperar(mio - ahora, signal);
+  await esperar(mio - ahora, signal).catch(() => {
+    throw cancelado();
+  });
   // Si el que pidió se fue mientras esperaba, no se manda a FOSSGIS.
-  signal?.throwIfAborted();
+  if (signal?.aborted) throw cancelado();
 }
 
 const esAbort = (e: unknown) => e instanceof Error && e.name === "AbortError";
+
+/** El error de cancelación, sea cual sea la razón que trae la señal. */
+const cancelado = () => new DOMException("Pedido cancelado", "AbortError");
 
 async function enVivo(endpoint: string, cuerpo: unknown, signal?: AbortSignal): Promise<Guardada> {
   await turno(signal);
@@ -118,7 +123,7 @@ async function enVivo(endpoint: string, cuerpo: unknown, signal?: AbortSignal): 
       signal: AbortSignal.any(senales),
     });
   } catch (error) {
-    if (signal?.aborted) throw signal.reason ?? error;
+    if (signal?.aborted) throw cancelado();
     if (error instanceof Error && error.name === "TimeoutError") {
       throw new Error(`Valhalla no respondió en ${TIMEOUT_MS / 1000} s`);
     }
@@ -185,13 +190,14 @@ function detalleDe(g: Guardada): string {
   return `Valhalla respondió ${g.status}: ${cuerpo.slice(0, 300)}`;
 }
 
-async function conErrores<T>(fn: () => Promise<Resultado<T>>): Promise<Resultado<T>> {
+async function conErrores<T>(fn: () => Promise<Resultado<T>>, signal?: AbortSignal): Promise<Resultado<T>> {
   try {
     const r = await fn();
+    if (signal?.aborted) throw cancelado();
     if (r.tipo === "error") estadisticas.errores++;
     return r;
   } catch (error) {
-    if (esAbort(error)) throw error;
+    if (esAbort(error) || signal?.aborted) throw esAbort(error) ? error : cancelado();
     estadisticas.errores++;
     return { tipo: "error", detalle: (error as Error).message };
   }
@@ -214,7 +220,7 @@ export function ruta(puntos: LngLat[], opciones: OpcionesRuteo = {}, signal?: Ab
       tipo: "ok",
       valor: { ...leida, linea: redondear(leida.linea), piernas: leida.piernas.map((p) => ({ ...p, linea: redondear(p.linea) })) },
     };
-  });
+  }, signal);
 }
 
 /** Minutos en camión de cada source a cada target (null si no hay camino), en bloques de hasta 100 celdas. */
@@ -237,5 +243,5 @@ export function matriz(
     }
     if (minutos.every((fila) => fila.every((m) => m == null))) return { tipo: "sin-camino" };
     return { tipo: "ok", valor: minutos };
-  });
+  }, signal);
 }
