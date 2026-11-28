@@ -38,7 +38,7 @@ export type SolicitudBase = Omit<Solicitud, "desde" | "hasta"> & { desdeDia: num
 export const SOLICITUDES_BASE: SolicitudBase[] = [
   { id: "sol-01", destinoId: "puerto-sl", exportador: "Exportadora del Litoral (ejemplo)", grano: "soja", toneladas: 180, desdeDia: 1, hastaDia: 2 },
   { id: "sol-02", destinoId: "puerto-sl", exportador: "Exportadora del Litoral (ejemplo)", grano: "maiz", toneladas: 240, desdeDia: 3, hastaDia: 5 },
-  { id: "sol-03", destinoId: "puerto-sl", exportador: "Granos del Paraná (ejemplo)", grano: "trigo", toneladas: 150, desdeDia: 2, hastaDia: 7 },
+  { id: "sol-03", destinoId: "puerto-sl", exportador: "Granos del Paraná (ejemplo)", grano: "trigo", toneladas: 150, desdeDia: 4, hastaDia: 7 },
   { id: "sol-04", destinoId: "puerto-pgsm", exportador: "Agroexport Rosario (ejemplo)", grano: "soja", toneladas: 300, desdeDia: 2, hastaDia: 7 },
   { id: "sol-05", destinoId: "puerto-pgsm", exportador: "Granos del Paraná (ejemplo)", grano: "maiz", toneladas: 120, desdeDia: 1, hastaDia: 3 },
   { id: "sol-06", destinoId: "puerto-pgsm", exportador: "Cerealera del Sur (ejemplo)", grano: "sorgo", toneladas: 180, desdeDia: 1, hastaDia: 4 },

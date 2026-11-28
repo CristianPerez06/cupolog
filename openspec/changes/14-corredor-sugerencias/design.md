@@ -202,3 +202,11 @@ Las cifras quedan anotadas en un comentario de `data/corredor.ts`, como en `DEMO
 - [Muchos pedidos al editar] → `useJson` cancela el anterior. Las tablas están en caché del servidor: solo cambia el greedy, que es barato.
 - [Merma informativa] → si el rubro dice que la merma tiene que descontar toneladas, se cambia en `sugerir()` (sección 11).
 - [Estilo oscuro del mapa] → si OpenFreeMap no tiene un estilo oscuro que sirva, se recolorean las capas de `positron`.
+
+## Notas de implementación (antes del cambio 12)
+
+La pantalla se adelantó al motor del cambio 12, para validarla con la designer:
+
+- **Tabla provisoria:** `lib/server/corredor.ts` (`tablaProvisoria`) arma la `TablaSalida` de cada destino mirando solo la lluvia de la celda del lote, como si su acceso fuera de tierra (sale si no queda en rojo), y la distancia en línea recta por 1,3. La API responde `provisorio: true` y el mapa lo aclara. El cambio 12 la reemplaza por `tablaDe()` sin tocar el formato.
+- **Ruta:** `GET /api/corredor/ruta` usa `caminoConMenosBarro` de `lib/salida.ts` con la mediana del día y parte la línea en tramos con su nombre y estado (un índice de pares de puntos de la red). El cambio 12 la pasa a `caminoDe()`.
+- **Guion del recorrido:** la soja de Agroexport Rosario en Puerto Gral. San Martín (`sol-04`), con el lunes 18/08 antes de la tormenta y el martes 19/08 con barro. Con la tabla provisoria, `sol-03` empieza el día 4 para que haya un amarillo; las cifras finales se ajustan con el motor del 12 (tarea 4.1).

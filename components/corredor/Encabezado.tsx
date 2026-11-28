@@ -3,6 +3,7 @@
 // y el botón claro/oscuro. Sin pestañas mientras Planificación esté postergada.
 import { useEffect, useState } from "react";
 import estilos from "@/app/corredor/corredor.module.css";
+import { IcAyuda } from "./iconos";
 import { elegirTema, temaActual, temaGuardado, type Tema } from "./tema";
 
 const SOL = (
@@ -32,8 +33,8 @@ export function Logo() {
   );
 }
 
-/** `etiqueta`: "Demo · 17/08/2025" o "En vivo · {hoy}". */
-export function Encabezado({ etiqueta }: { etiqueta: string }) {
+/** `etiqueta`: "Demo · 17/08/2025" o "En vivo · {hoy}". `onRecorrido`: el botón del recorrido guiado (solo en la demo). */
+export function Encabezado({ etiqueta, onRecorrido }: { etiqueta: string; onRecorrido?: () => void }) {
   // El tema solo se conoce en el navegador: hasta montar, el botón va sin ícono.
   const [tema, setTema] = useState<Tema | null>(null);
 
@@ -69,6 +70,11 @@ export function Encabezado({ etiqueta }: { etiqueta: string }) {
           >
             {tema === null ? null : oscuro ? SOL : LUNA}
           </button>
+          {onRecorrido ? (
+            <button type="button" className={`${estilos.btn} ${estilos.sm}`} id="verTour" title="Ver recorrido guiado" onClick={onRecorrido}>
+              <IcAyuda /> Recorrido
+            </button>
+          ) : null}
         </div>
       </div>
     </header>

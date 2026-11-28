@@ -81,7 +81,7 @@
 .seg button[aria-checked="true"]{background:var(--surface);color:var(--accent);box-shadow:0 1px 3px rgba(0,0,0,.12)}
 
 /* tira de días */
-.days{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
 .dbtn{all:unset;box-sizing:border-box;cursor:pointer;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);display:grid;gap:2px}
 .dbtn:hover{border-color:var(--accent)}
 .dbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -236,5 +236,27 @@ table.grid{border-collapse:separate;border-spacing:0;width:100%;min-width:900px}
 .themebtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .themebtn .ico{width:16px;height:16px}
 @media (max-width:980px){.dayview{grid-template-columns:1fr}.map-panel{position:static}}
-@media (max-width:700px){.days{grid-template-columns:repeat(3,minmax(0,1fr))}.top .right .small{display:none}}
+@media (max-width:700px){.days{grid-template-columns:repeat(4,minmax(0,1fr))}.top .right .small{display:none}}
 @media (prefers-reduced-motion:reduce){.corredor *{transition:none!important;animation:none!important}}
+
+/* --- Agregados para el modelo del corredor (no están en CupoLog.html) --- */
+/* Días tentativos (3 a 7): el rayado de .cell.out, más suave. */
+.dbtn.tent{background-image:repeating-linear-gradient(135deg,var(--surface-2) 0 5px,transparent 5px 11px)}
+.dbtn[aria-pressed="true"].tent{background-color:var(--accent-soft)}
+.dbtn .etq{font-size:10.5px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.grid thead th.tent{background-image:repeating-linear-gradient(135deg,var(--surface-2) 0 5px,transparent 5px 11px)}
+/* El semáforo tiene tres colores: verde (.ok), amarillo (.warn) y rojo (.red). */
+.status.warn{background:var(--warn-soft);color:var(--warn)}
+.status.red{background:var(--bad-soft);color:var(--bad)}
+.sdot{width:9px;height:9px;border-radius:50%;display:inline-block;flex:none}
+.sdot.verde{background:var(--t-green)} .sdot.amarillo{background:var(--t-yellow)} .sdot.rojo{background:var(--t-red)}
+/* Barra de selección arriba del reparto. */
+.selbar{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
+.selbar .field{min-width:180px;flex:1 1 180px;gap:4px}
+.selbar .field label{font-size:12px;color:var(--muted);font-weight:600}
+.selbar .field select{padding:8px 10px;font-size:14px}
+.porque{list-style:none;margin:0;padding:4px 16px 12px;display:grid;gap:4px;font-size:12.5px;color:var(--muted)}
+.porque li::before{content:"· "}
+.mapgl{width:100%;height:380px;display:block}
+.cargando{opacity:.65;transition:opacity .2s}
+.btn.chico{padding:4px 10px;font-size:12px}
